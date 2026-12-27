@@ -1,0 +1,53 @@
+{
+  "nyc": {
+    "name": "New York", "leaves": 1, "land": [[0.085, 0.08, 0.075], [0.16, 0.145, 0.125]], "veil": 1, "tilt": 0, "from": "the Empire State Building", "lat": 40.748440, "lon": -73.985664, "grid": 29, "top": 440,
+    "deck": [-20.07, 302, -8.72], "out": [-0.873, 0, -0.488], "morning": { "deck": [18.69, 302, 12.94], "out": [0.873, 0, 0.488], "tilt": 0 },
+    "balcony": "balcony", "wind": [-0.423, 0, -0.906],
+    "landmark": [{ "model": "mast", "at": [-0.69, 320, 2.11], "yaw": 0.508 }],
+    "taxi": [0.80, 0.42, 0.012], "leftHand": false, "roofs": [[0.075, 0.07, 0.066], [0.42, 0.40, 0.37]]
+  },
+  "tokyo": {
+    "name": "Tokyo", "leaves": 1, "land": [[0.085, 0.08, 0.075], [0.16, 0.145, 0.125]], "veil": 1, "tilt": 0, "from": "Tokyo Tower", "lat": 35.658581, "lon": 139.745433, "grid": 0, "top": 440,
+    "deck": [-3.63, 250, -4.33], "out": [-0.829, 0, -0.559], "morning": { "deck": [6.23, 250, 2.33], "out": [0.829, 0, 0.559], "tilt": 0 },
+    "balcony": "balcony_tokyo", "wind": [-0.423, 0, -0.906],
+    "landmark": [{ "model": "tokyotower", "at": [1.3, 0, -1.0], "yaw": 0.9774 }],
+    "taxi": [0.012, 0.016, 0.045], "leftHand": true, "roofs": [[0.13, 0.155, 0.14], [0.40, 0.395, 0.37]]
+  },
+  "paris": {
+    "name": "Paris", "leaves": 1, "land": [[0.085, 0.08, 0.075], [0.16, 0.145, 0.125]], "veil": 0.5, "tilt": 0.9, "from": "the Eiffel Tower", "lat": 48.85837, "lon": 2.294481, "grid": 45, "top": 440,
+    "deck": [-5.96, 276, 6.65], "out": [-0.8090, 0, -0.5878], "morning": { "deck": [7.96, 276, 16.75], "out": [0.8090, 0, 0.5878], "tilt": 0.9 },
+    "balcony": "balcony_paris", "wind": [-0.423, 0, -0.906],
+    "landmark": [{ "model": "eiffel", "at": [1.0, 0, 11.7], "yaw": 0.7994 }, { "model": "arc", "far": "arcfar", "at": [40.9, 0.1, -1709.6], "yaw": 1.129, "replaces": 36 }],
+    "taxi": [0.03, 0.03, 0.035], "leftHand": false, "roofs": [[0.17, 0.19, 0.22], [0.34, 0.375, 0.42]]
+  },
+  "dubai": {
+    "name": "Dubai", "leaves": 0, "land": [[0.30, 0.215, 0.13], [0.43, 0.325, 0.205]], "veil": 0.35, "tilt": 1.05, "from": "the Burj Khalifa", "lat": 25.197197, "lon": 55.274376, "grid": 45, "top": 840,
+    "deck": [-33.89, 555, -10.17], "out": [-0.8434, 0, -0.5373], "morning": { "deck": [-7.93, 555, 7.29], "out": [0.8181, 0, 0.5750], "tilt": 1.05 },
+    "balcony": "balcony_dubai", "wind": [-0.423, 0, -0.906],
+    "landmark": [{ "model": "burj", "at": [-22, 0, -2.6], "yaw": 0 }],
+    "taxi": [0.62, 0.52, 0.34], "leftHand": false, "roofs": [[0.34, 0.31, 0.26], [0.52, 0.48, 0.41]]
+  },
+  "helsinki": {
+    "name": "Helsinki", "leaves": 1, "land": [[0.050, 0.055, 0.030], [0.115, 0.105, 0.065]], "veil": 0.45, "tilt": 1.9, "eye": 0.32, "ice": true, "from": "the hot-air balloon", "lat": 60.17296, "lon": 24.94588, "grid": -3, "top": 440, "plaster": 1,
+    "deck": [1331, 230, 733], "out": [-0.9205, 0, -0.3907], "morning": { "deck": [-199, 230, 42], "out": [0.9135, 0, 0.4067], "tilt": 1.9 },
+    "balcony": "balcony_helsinki", "wind": [-0.423, 0, -0.906],
+    "landmark": [
+      { "model": "cathedral", "at": [349, 0, 286.4], "yaw": 0.054, "replaces": 40, "solid": 0, "drop": [4253124, 33084558, 1426100664], "pads": [[-37.8, -40, 31, 37, 7.8], [-61.8, -36, -37.8, 37, 6.1], [-56.2, -53.3, -33.2, -36, 7.8], [31, -53.6, 55.2, -39, 7.8], [-13, -25, 13, 25, 31], [-25, -13, 25, 13, 31], [-8, -8, 8, 8, 60], [-33.2, -57, 31, -40, 4], [-65.8, -53.2, -56.2, -38, 14], [54.9, -53.7, 64.5, -38, 14], [-2, -115, 6, -111, 8]] },
+      { "model": "uspenski", "at": [776.7, 0, 492.3], "yaw": 0.056, "replaces": 27, "solid": 0, "pads": [[-46, -28, 29, 28, 8], [-12, -12, 16, 12, 28], [-7, -7, 7, 7, 46], [-3, -29, 4, -12, 18]] },
+      { "model": "station", "at": [-242.4, 0, 227], "yaw": 0.0524, "replaces": 45, "solid": 9000, "drop": [396373370], "keep": [860686092, 860686095] },
+      { "model": "stadium", "at": [-1031.1, 0, -1557], "yaw": 0, "replaces": 101, "solid": 40000 },
+      { "model": "kallio", "at": [193.1, 0, -1239.6], "yaw": 0.057, "replaces": 34, "solid": 2000 },
+      { "model": "parliament", "at": [-689.5, 0, 38], "yaw": 1.873, "replaces": 47, "solid": 5000 },
+      { "model": "johannes", "at": [-45.5, 0, 1235.2], "yaw": 0, "replaces": 30, "solid": 2000 },
+      { "model": "museumtower", "at": [-769.8, 0, -215.6], "yaw": 0.454, "replaces": 4 },
+      { "model": "temppeliaukio", "at": [-1144.8, 0, -0.7], "yaw": 0, "replaces": 10, "solid": 0, "pads": [[-24, -22, 24, 30, 8]] },
+      { "model": "finlandia", "at": [-682.5, 0, -323.5], "yaw": 0, "replaces": 55, "solid": 9000 },
+      { "model": "oodi", "at": [-437.6, 0, -79.6], "yaw": 0, "replaces": 20, "solid": 9000 },
+      { "model": "skywheel", "at": [752, 0, 691], "yaw": 0.6, "replaces": 19, "solid": 0, "pads": [[-11, -7, 11, 7, 2]] },
+      { "model": "shed", "at": [-242.4, 0, 227], "yaw": 0, "collide": "shed_hull" }, { "model": "overhead", "at": [-242.4, 0, 227], "yaw": 0 },
+      { "model": "silja", "not": ["winter"], "at": [714.8, -1.8, 1227.4], "yaw": -0.840, "pads": [[-101, -15.5, 82, 15.5, 31], [-60, -5, -36, 5, 46]] },
+      { "model": "viking", "not": ["winter"], "at": [1208.8, -1.8, 1057.2], "yaw": 2.835, "pads": [[-95, -14.5, 68, 14.5, 29], [-50, -4, -32, 4, 45]] }
+    ],
+    "taxi": [0.45, 0.45, 0.44], "leftHand": false, "roofs": [[0.075, 0.075, 0.078], [0.24, 0.25, 0.255]]
+  }
+}

@@ -1,0 +1,95 @@
+# Paper
+
+A paper plane thrown from the Empire State Building, Tokyo Tower, the Eiffel Tower, the Burj Khalifa or a hot-air balloon over Helsinki. three.js + WebGPU, runs in Chrome.
+
+Play it at https://akupila.github.io/paper/
+
+    nix develop
+    pnpm install
+    pnpm dev            # http://localhost:5199
+
+Left and right pick a city, up and down the weather, Space or a click on the city starts; Esc returns to the menu. F toggles fullscreen. `?city=paris&weather=winter` opens one directly.
+
+The weathers are Golden hour just after a shower (`rain`), Summer evening just after sunset (`dusk`) and Winter morning (`winter`), with snow in New York, Paris and Helsinki (and ice on its harbour), and low fog in Dubai.
+
+Space launches the plane. Left/right bank, up lowers the nose, down raises it, as on a flight stick. Shift with the arrows looks around; letting go of Shift swings the camera back behind the plane. `I` swaps up and down, `R` restarts, `D` shows the debug overlay.
+
+## Generated assets (not in git)
+
+    pnpm assets:fetch   # OpenStreetMap extracts, CC0 textures (Poly Haven, ambientCG), Noto Sans JP (OFL)
+    pnpm assets:build   # all cities: mesh, traffic paths, height map, Blender models; then packs them
+    pnpm assets:wind    # citywide wind solve; needs `pnpm dev` running; then packs again
+
+One city at a time: `uv run scripts/build_city.py paris`, `$BLENDER --background --python scripts/build_landmarks.py -- paris`, `node scripts/bake_wind.mjs paris`. Rerun the wind whenever a city's buildings change, and finish with `node scripts/pack.mjs paris` (and `uv run scripts/pack_images.py paris` for ground colours and menu pictures): the scripts write to `data/world`, the game only reads the packed files in `public/`.
+
+## What gets downloaded, and when
+
+1. The menu: a small script (`src/main.ts`) and one picture per city for the weather on show. Other weathers' pictures come when that weather is chosen.
+2. Once a city is picked: the game itself (`src/game.ts` with three.js), shared textures and props, and that city's `city.pak`, `models.pak`, `wind.pak` and `albedo.webp`. Leaf textures only in seasons with leaves.
+
+`scripts/pack.mjs` rounds coordinates (4 mm steps in the city, 0.5 mm in models, 2 cm/s in the wind), predicts each number from its neighbours, runs meshoptimizer and gzips the result; `src/pack.ts` undoes it while the file arrives. `pnpm build` writes a plain static site to `dist/`, which works in any folder of any HTTPS host (WebGPU needs HTTPS). `bash scripts/publish.sh` builds it and puts it on GitHub Pages.
+
+## Adding a city
+
+1. Map queries in `scripts/fetch_osm.sh`, and a wider `coast` cut if the sea is near.
+2. Position, launch deck, wind and ground colours in `cities.json`.
+3. Materials, street widths and guessed heights in the `STYLE` table of `scripts/build_city.py`.
+4. The tower, its deck and any local props as a function in `scripts/build_landmarks.py`.
+5. Its id in `CITIES` in `src/city.ts`, and its two camera positions in `scripts/menu_shots.mjs`, which renders the menu pictures into `data/menu/`; `scripts/pack_images.py` makes the small versions.
+
+Each city needs two launch decks: one facing the evening sun, and `morning` on the opposite side.
+
+## Landmarks
+
+Monuments with a model of their own are listed under `landmark` in `cities.json`: `at` and `yaw` place the model, and
+
+- `replaces` (metres) and `drop` (map ids) name the mapped buildings it stands in for, `keep` spares some of them;
+- `solid` is the largest footprint among those that stays as an obstacle for wind, trees and lamps, `pads` adds plain blocks for ground the model brings along (`[x0, y0, x1, y1, height]` along the model's axes);
+- `far` names a simpler model shown beyond 480 m, `collide` one used only for collisions, `not` the weathers it is away in (the ferries leave Helsinki in winter).
+
+`scripts/arc.py` holds the Arc de Triomphe with its sculpture, `scripts/helsinki.py` everything in Helsinki (with the station's trains and platform roofs in `scripts/trains.py` and the two ferries in `scripts/ships.py`), `scripts/blendkit.py` the shared tools. The `FLOOD` and `CARVED` materials are weathered stone with evening floodlights, with and without visible courses of blocks. Preview a model without the game:
+
+    $BLENDER --background --python scripts/helsinki.py -- preview out cathedral 30,-120,40:0,0,20:60
+
+## Weather
+
+`src/weather.ts` holds sun, sky, haze, ground, trees, lamps and colour grade for each weather, shared by all cities. It is applied at load, when light and shadows are baked. Snow surfaces are in `src/snow.ts`.
+
+## How it fits together
+
+- `scripts/build_city.py` turns map data into meshes with facade coordinates, party walls, curbs, markings and props.
+- `src/sky.ts`, `src/gi.ts`, `src/shadows.ts`: the sun never moves, so sky, clouds, bounced light and city shadows are computed once at load.
+- `src/facade.ts`: windows, interiors and glass reflections, all procedural.
+- `src/wind.ts`: D3Q19 lattice Boltzmann solver. Coarse and baked for the whole city, 1.5 m and live around the plane.
+- `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.
+- `scripts/streetlife.py`: tram and metro lines, overhead wires, stops with people waiting, terraces in front of the mapped cafes, and the ways people walk. `src/transit.ts` runs the trams (Helsinki) and the metro (Dubai), `src/people.ts` the walkers, `src/traffic.ts` cars and buses, which pull up at their stops and give way to trams.
+- `scripts/transit.py` and `scripts/people.py`: Blender models of trams, metro, each city's bus, people and cafe furniture. Terraces are out on summer evenings, in Dubai also on winter mornings.
+- `src/flight.ts`: glider dynamics and exact mesh collisions.
+- `src/plane.ts`: the plane, drawn at full resolution with multisampling on top of the upscaled city.
+- `src/upscale.ts`: temporal upscaler. The city is drawn at 60 % of the output resolution with a shifting sub-pixel offset, and the detail is gathered over many frames.
+- `src/post.ts`: mist, ambient occlusion, bloom, lens effects, motion blur, sharpening and grade.
+- `src/quality.ts`: adaptive quality. Starts at the level that holds 60 fps on an M2 Pro and steps down on missed frames, not on GPU time.
+- `src/pace.ts`: shows every picture for the same number of screen refreshes, so a 120 Hz screen gets an even 60 fps.
+
+## Performance rules
+
+- Upload only what changed. Instances that change every frame go through `Stream` (three buffers in turn), so the CPU never overwrites what the GPU is still reading. Do not mark attributes as dynamic: three.js then uploads them every frame.
+- Uniforms made with `T.uniform` share one buffer for all objects.
+- Patterns are filtered with `foot()` instead of `fwidth()`, and textures use `uBias`: both account for the upscaler, which resolves more than one frame's pixels.
+- Anything that moves needs `positionPrevious`, or the upscaler smears it.
+- Models with many instances need a version for the distance (`thin()` in `src/props.ts` makes one for trees).
+
+## Checks
+
+    pnpm check
+    node scripts/shot.mjs outDir name=x,y,z,yaw,pitch   # render viewpoints
+    CITY=tokyo node scripts/soak.mjs 6                  # full random flights; CITY and WEATHER work for all of these
+    node scripts/flight.mjs 60 2                        # real flight at 60 Hz: missed frames, uploads, CPU
+    node scripts/load.mjs 2                             # frame cost with the GPU at full clock; ignore the first row
+    node scripts/passes.mjs 2                           # GPU time per pass
+    node scripts/perf.mjs 2                             # cost per feature
+    node scripts/still.mjs out.png x,y,z,yaw,pitch,fov  # repeatable picture in motion, for judging sharpness
+
+Close other tabs running the game while measuring. Apple GPUs lower their clock under light load, so compare milliseconds from `load.mjs`, not from the others.
+
+Map data (c) OpenStreetMap contributors, ODbL.

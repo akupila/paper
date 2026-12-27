@@ -1,0 +1,7 @@
+import puppeteer from 'puppeteer-core'
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 240000, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
+const p = await b.newPage(); await p.setViewport({ width: 1512, height: 982, deviceScaleFactor: 2 }); await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?city=${process.env.CITY ?? 'nyc'}&weather=${process.env.WEATHER ?? "rain"}&level=2&auto`); await p.waitForFunction(() => window.__dbg?.frames() > 60, { timeout: 150000 })
+const c = await p.createCDPSession(); await c.send('Profiler.enable'); await c.send('Profiler.start'); const f0 = await p.evaluate(() => window.__dbg.frames()); await new Promise(r => setTimeout(r, 4000)); const f1 = await p.evaluate(() => window.__dbg.frames()); const { profile: q } = await c.send('Profiler.stop')
+const self = new Map(), dt = q.timeDeltas, m = new Map(q.nodes.map(n => [n.id, n])); q.samples.forEach((s, i) => { const n = m.get(s), k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop().split('?')[0]}:${n.callFrame.lineNumber}`; self.set(k, (self.get(k) ?? 0) + dt[i]) })
+const N = f1 - f0; console.log('frames', N, (4000 / N).toFixed(1), 'ms'); for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 16)) console.log((v / 1000 / N).toFixed(2), 'ms', k)
+await b.close()

@@ -1,0 +1,145 @@
+import * as THREE from 'three/webgpu'
+import { loadTextures } from './textures'
+import { loadCity, buildWorld } from './world'
+import { bakeSky, makeSkyMesh } from './sky'
+import { cityMap, carMap, planeMap, fitCity } from './shadows'
+import { loadModels, makeProps, uWind, landmarkGeo, BALCONY, BALCONY_OUT } from './props'
+import { makeTraffic } from './traffic'
+import { LiveWind, bakeCityWind, unpackWind, BASE } from './wind'
+import { makeParticles, makeSteam, makeBirds, motes } from './particles'
+import { makePlane, restHeight, REST, uFlex, uFlutter, uCrumple } from './plane'
+import { Collider, Flight, PACE } from './flight'
+import { Governor } from './quality'
+import { Pace } from './pace'
+import { bakeGI } from './gi'
+import { makePost } from './post'
+import { makeMirror, REACH } from './mirror'
+import { makeLamps } from './lamps'
+import { CITY, WORLD } from './city'
+import { DECK } from './weather'
+import { leave } from './menu'
+import { Pack, progress } from './pack'
+import { uFrame, uTime, uCam, uCamVel, uMirror } from './env'
+
+const Q = new URLSearchParams(location.search), $ = (id: string) => document.getElementById(id)!
+const msg = (t: string) => { $('msg').textContent = t }
+const V3 = THREE.Vector3
+const step = () => new Promise(r => setTimeout(r))
+
+export async function boot() {
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!adapter) { msg('No WebGPU adapter was found.'); return }
+  const L = adapter.limits
+  const renderer = new THREE.WebGPURenderer({ antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxTextureDimension2D: L.maxTextureDimension2D, maxBufferSize: L.maxBufferSize, maxStorageBufferBindingSize: L.maxStorageBufferBindingSize, maxSampledTexturesPerShaderStage: L.maxSampledTexturesPerShaderStage, maxStorageBuffersPerShaderStage: L.maxStorageBuffersPerShaderStage } } as any)
+  await renderer.init(); document.body.prepend(renderer.domElement)
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
+  const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
+  progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
+  const baking = Q.has('bakewind'), [city, , models, base] = await Promise.all([loadCity(), loadTextures(), loadModels(), baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind)]); progress.seen = null; mark('load')
+  if (baking) {
+    const w = await bakeCityWind(renderer, f => msg(`Solving wind ${Math.round(f * 100)}%`)), u8 = new Uint8Array(w.buffer); let s = ''; for (let i = 0; i < u8.length; i += 32766) s += btoa(String.fromCharCode(...u8.subarray(i, i + 32766)))
+    const g = THREE.DataUtils.fromHalfFloat, stat = [1, 4, 10, 22, 30].map(y => { let m = 0, up = 0, mx = 0, n = 0; for (let z = 40; z < 216; z++) for (let x = 40; x < 216; x++) { const o = ((z * BASE[1] + y) * BASE[0] + x) * 4, a = g(w[o]), b = g(w[o + 1]), c = g(w[o + 2]); m += Math.hypot(a, c); up = Math.max(up, b); mx = Math.max(mx, Math.hypot(a, b, c)); n++ } return `h=${y * 14 + 7}: mean ${(m / n).toFixed(2)} max ${mx.toFixed(2)} updraft ${up.toFixed(2)}` })
+    Object.assign(window as any, { __windStats: stat, __wind: s }); return
+  }
+  msg('Growing clouds'); await bakeSky(renderer, () => {}); mark('sky')
+  const cullOuter = buildWorld(scene, city); scene.add(makeSkyMesh())
+  const props = makeProps(scene, city, models), traffic = makeTraffic(scene, city, models)
+  msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); mark('shadow')
+  await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
+  msg('Letting the wind in'); await step()
+  const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city)
+  const plane = makePlane(), stage = new THREE.Scene(); stage.add(plane.mesh); const collider = new Collider([...city.chunks.buildings, ...landmarkGeo(models)]), fl = new Flight(collider), street = new Collider([...city.chunks.ground, ...city.chunks.farGround]); mark('wind+collision')
+  const post = makePost(renderer, scene, stage, camera, 0.56), gov = new Governor(post, Q.has('level') ? +Q.get('level')! : undefined), timer = new THREE.GPUTimer(renderer)
+  const resize = () => { renderer.setPixelRatio(+(Q.get('dpr') ?? Math.min(devicePixelRatio, 2, Math.sqrt(6.4e6 / (innerWidth * innerHeight))))); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
+  resize(); addEventListener('resize', resize)
+
+  // ---------------------------------------------------------------- game state
+  const OUT = BALCONY_OUT, SIDE = new V3(-OUT.z, 0, OUT.x), HEAD = Math.atan2(OUT.x, -OUT.z), onBalcony = (o: number, y: number, s: number, v = new V3()) => v.copy(BALCONY).addScaledVector(OUT, o).addScaledVector(SIDE, s).setY(BALCONY.y + y)
+  const LEDGE = 1.12, qRest = new THREE.Quaternion(), qAim = new THREE.Quaternion(), eul = new THREE.Euler()
+  /** Lying on the ledge, a little askew; `lift` is how far a gust has raised the wing it leans on. */
+  const lie = (lift: number) => qRest.setFromEuler(eul.set(REST.pitch, -HEAD + 0.34, REST.roll + lift, 'YXZ'))
+  const DOWN = new V3(0, -1, 0), START = onBalcony(2.83, LEDGE + restHeight(lie(0)), 0.1), RELEASE = onBalcony(3.7, 1.62, 0.1), WIND_UP = 0.42, THROW = 0.60, keys = new Set<string>(); let state: 'title' | 'throw' | 'fly' | 'down' = 'title', throwT = 0, follow = 1, free = false, invert = true, t = 0, n = 0, downAt = 0, dist = 0, orbit = 0, simTime = 0
+  const input = { x: 0, y: 0 }, camPos = new V3(), camDir = new V3(0, 0, -1), look = new V3(), tmp = new V3(), tmp2 = new V3(), flat = new V3(), auto = Q.has('auto')
+  const reset = () => { fl.launch(START, HEAD, 0.001); fl.v.set(0, 0, 0); state = 'title'; camDir.set(Math.sin(HEAD), -0.08, -Math.cos(HEAD)); uCrumple.value = 0; wind.first = true }
+  const release = () => { fl.launch(RELEASE, HEAD, 14.5 * PACE); fl.w.x = -0.15; state = 'fly'; dist = 0; follow = 0; camDir.copy(OUT); boom = 1.3 }
+  const launch = () => { state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
+  const card = (title: string, m: string) => { $('title').textContent = title; $('title').className = /\d/.test(title) ? 'time' : ''; $('msg').textContent = m; $('ui').classList.remove('hidden') }
+  const title = () => { reset(); card('PAPER', 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
+  addEventListener('keydown', e => {
+    if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); if (e.repeat) return; keys.add(e.key)
+    if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
+  })
+  addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
+  const looking = () => keys.has('Shift'), arrows = (a: string, b: string) => (keys.has('Arrow' + a) ? 1 : 0) - (keys.has('Arrow' + b) ? 1 : 0), UP = new V3(0, 1, 0)
+  const end = (why: string) => { state = 'down'; downAt = t; const s = Math.round(fl.time), d = Math.hypot(fl.p.x - START.x, fl.p.z - START.z); setTimeout(() => { if (state === 'down') card(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${why} ${d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m'} from ${CITY.from}. Space to fly again, Esc for another city or weather.`) }, 1400) }
+
+  /** Height of the road, pavement, lawn or water under the plane. */
+  const floor = () => { const c = street.cast(tmp2.set(fl.p.x, fl.p.y + 1, fl.p.z), DOWN, fl.p.y + 2); return c ? fl.p.y + 1 - c.t : -1.8 }
+  const simulate = (dt: number) => {
+    t += dt; simTime += dt; const ticks = Math.min(3, Math.floor(simTime * 60 + 0.01)); simTime -= ticks / 60; if (simTime > 0.1) simTime = 0
+    traffic.update(dt, fl.p, camera); wind.update(ticks, fl.p, fl.v, fl.probes(), traffic)
+    if (state === 'throw') {                                                          // lifted off the ledge, drawn back, flung
+      throwT += dt; const a = THREE.MathUtils.smoothstep(throwT, 0, WIND_UP), b = Math.min(1, Math.max(0, (throwT - WIND_UP) / (THROW - WIND_UP))), back = onBalcony(2.25, 1.66, 0.16, tmp)
+      fl.p.lerpVectors(START, back, a).lerp(RELEASE, b * b); fl.p.y += Math.sin(a * Math.PI) * 0.07; fl.q.copy(lie(0)).slerp(qAim.setFromEuler(eul.set(0.16 * (1 - b) - 0.03 * b, -HEAD, 0, 'YXZ')), a); if (throwT >= THROW) release()
+    } else if (state === 'fly') {
+      const g = looking() ? 0 : 1; input.x = arrows('Right', 'Left') * g; input.y = arrows('Up', 'Down') * (invert ? -1 : 1) * g
+      const o = tmp.copy(fl.p), hit = fl.step(dt, input, wind.samples, traffic); dist += fl.p.distanceTo(o); uCrumple.value = fl.damage
+      if (hit === 'ground') { fl.v.y = 0; end('Touched down') } else if (fl.rest > 2.5) end('Came to rest on a rooftop')
+    } else if (state === 'down' && fl.p.y < 1) {                                   // skid to a stop on the street
+      const s = fl.v.length(); fl.v.multiplyScalar(Math.max(0, 1 - dt * 2.4)); fl.p.addScaledVector(fl.v, dt); const e = new THREE.Euler().setFromQuaternion(fl.q, 'YXZ'); e.x *= 1 - dt * 5; e.z += (0.22 - e.z) * dt * 5; e.y += s * dt * 0.12; fl.q.setFromEuler(e); fl.p.y += (floor() + restHeight(fl.q) - fl.p.y) * Math.min(1, dt * 14)
+    } else if (state === 'title') { const g = Math.sin(t * 1.1) * Math.sin(t * 2.7 + 1); fl.p.copy(START); fl.q.copy(lie(Math.max(0, g - 0.25) * 0.05)); fl.p.y = BALCONY.y + LEDGE + restHeight(fl.q) }
+    plane.mesh.position.copy(fl.p); plane.mesh.quaternion.copy(fl.q); plane.sync()
+    const V = fl.air.length(), stall = Math.max(0, Math.abs(fl.alpha) - 0.26); uFlex.value += ((state === 'fly' ? fl.load : 0.2) - uFlex.value) * Math.min(1, dt * 12); uFlutter.value = state === 'fly' ? Math.min(1.6, Math.max(0, V / PACE - 9) * 0.12 + stall * 4) + 0.1 : 0.05
+    uWind.value.set(wind.samples[0], 0, wind.samples[2]).clampLength(0, 9)
+  }
+  const EYE = 'eye' in CITY ? CITY.eye : 0       // a balloon's rim hides more of the ground than a balcony, so you stand taller there
+  /** Shift and the arrows swing the camera around the plane, which flies on by itself; let go of Shift and a spring brings it back behind. */
+  const glance = { yaw: 0, pitch: 0, vy: 0, vp: 0 }, SPRING = 3.4
+  const swing = (dt: number) => {
+    const g = glance, held = looking(), k = 1 - Math.exp(-dt * 7)
+    if (held) { g.vy += (arrows('Right', 'Left') * 2 - g.vy) * k; g.vp += (arrows('Up', 'Down') * 1.3 - g.vp) * k } else { g.vy -= (g.vy * 2 + g.yaw * SPRING) * SPRING * dt; g.vp -= (g.vp * 2 + g.pitch * SPRING) * SPRING * dt }
+    g.yaw += g.vy * dt; g.pitch += g.vp * dt; if (held) { g.yaw -= Math.round(g.yaw / 6.2832) * 6.2832; const p = THREE.MathUtils.clamp(g.pitch, -1.25, 0.95); if (p !== g.pitch) { g.pitch = p; g.vp = 0 } }      // home by the shorter way round
+    if (!held && Math.abs(g.yaw) + Math.abs(g.pitch) + Math.abs(g.vy) + Math.abs(g.vp) < 1e-4) g.yaw = g.pitch = g.vy = g.vp = 0
+  }
+  const viewDir = new V3(), chase = (dt: number) => {
+    swing(dt)
+    if (state === 'title' || state === 'throw') {                                      // standing on the balcony, the city past the ledge
+      orbit += dt * (state === 'throw' ? 0 : 0.16); const s = Math.sin(orbit), k = state === 'throw' ? THREE.MathUtils.smoothstep(throwT, 0, WIND_UP) : 0
+      onBalcony(1.80 - k * 0.45, 1.56 + EYE + Math.sin(orbit * 0.7) * 0.03 + k * 0.14, -0.26 + s * 0.22, camera.position); onBalcony(9, 0.55 - DECK.tilt, 0.45 + s * 0.3, look); camera.up.set(0, 1, 0); camera.lookAt(look); camera.rotateOnWorldAxis(UP, -glance.yaw); camera.rotateX(glance.pitch); camera.fov = 62 - k * 4; camera.updateProjectionMatrix(); balconyCam.copy(camera.position); balconyQ.copy(camera.quaternion); post.focus.value = camera.position.distanceTo(fl.p); post.aperture.value = 0.011; post.bars.value = 1; return
+    }
+    post.aperture.value *= Math.exp(-dt * 3.2); post.focus.value = camera.position.distanceTo(fl.p); post.bars.value += ((state === 'down' ? 1 : 0) - post.bars.value) * Math.min(1, dt * 1.3); if (post.bars.value < 0.002) post.bars.value = 0
+    const sp = fl.v.length(); if (sp > 0.6) { flat.copy(fl.v).normalize(); flat.y = THREE.MathUtils.clamp(flat.y, -0.55, 0.35) * 0.8; const nose = tmp.set(0, 0, -1).applyQuaternion(fl.q); nose.y *= 0.4; flat.addScaledVector(nose, fl.time - fl.hitAt < 1.5 ? 0.1 : 0.5).normalize(); camDir.lerp(flat, 1 - Math.exp(-dt * (fl.time - fl.hitAt < 1.2 ? 1.2 : 2.6))).normalize() }
+    const back = 1.22 + Math.max(0, sp - 9) * 0.02; viewDir.copy(camDir); if (glance.yaw || glance.pitch) { const h = Math.hypot(camDir.x, camDir.z), up = THREE.MathUtils.clamp(Math.atan2(camDir.y, h) + glance.pitch, -1.4, 1.2), a = Math.atan2(camDir.x, -camDir.z) + glance.yaw; viewDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)) }
+    look.copy(fl.p).addScaledVector(viewDir, 1.6); look.y += 0.05
+    tmp.copy(viewDir).multiplyScalar(-back); tmp.y += 0.36; const L = tmp.length(), dir = tmp2.copy(tmp).multiplyScalar(1 / L), c = collider.cast(fl.p, dir, L + 0.3), want = c ? Math.max(0.35, c.t - 0.3) : L
+    boom += (want - boom) * Math.min(1, dt * (want < boom ? 18 : 2.5)); camPos.copy(fl.p).addScaledVector(dir, boom); camPos.y = Math.max(camPos.y, 0.22)
+    const shake = Math.min(1, fl.w.length() * 0.02 + Math.max(0, sp / PACE - 9) * 0.045) * 0.014; camPos.x += Math.sin(t * 13.1) * shake; camPos.y += Math.sin(t * 17.3) * shake
+    camera.position.copy(camPos); camera.up.set(0, 1, 0); camera.lookAt(look); const right = tmp.set(1, 0, 0).applyQuaternion(fl.q); roll += (THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(right.y, -1, 1)), -0.7, 0.7) * 0.32 * Math.cos(glance.yaw) - roll) * Math.min(1, dt * 3); camera.rotateZ(roll); camera.fov += (61 + Math.min(20, Math.max(0, sp - 9) * 1.6) - camera.fov) * Math.min(1, dt * 2.2)
+    if (follow < 1) {                                                                  // the camera leaps off the balcony after the plane
+      follow = Math.min(1, follow + dt / 1.25); const k = follow * follow * (3 - 2 * follow), q = camera.quaternion.clone(); camera.position.lerpVectors(balconyCam, camPos, k * k); camera.position.y += Math.sin(k * Math.PI) * 0.22; camera.quaternion.copy(balconyQ).slerp(q, k); camera.fov += Math.sin(k * Math.PI) * 0.9
+    }
+    camera.updateProjectionMatrix()
+  }
+  const balconyCam = new V3(), balconyQ = new THREE.Quaternion(), prevCam = new V3()
+  let boom = 1.35, roll = 0, last = performance.now(), busy = false
+  const mirror = makeMirror(renderer, plane.mesh, plane.solid)
+  /** Height of whatever the plane is above: the ledge it rests on, a roof, or the street. */
+  const below = () => { if (state === 'title' || state === 'throw') return BALCONY.y + LEDGE; const c = collider.cast(fl.p, DOWN, REACH); return c ? fl.p.y - c.t : fl.p.y < REACH ? floor() + 0.01 : -1e4 }
+  /** The mark in the middle is the plane, always pointing up; the dial turns around it so that N lies where north is (-z in the city), seen from its direction of flight. */
+  const dial = $('dial'); let heading = 1e9
+  const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
+  const pace = new Pace(), tick = (now: number) => { const n = pace.due(now); if (n) frame(now, n) }
+  /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
+  const frame = (now: number, refreshes = 0) => {
+    const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; simulate(dt); uTime.value = t; if (!free) chase(dt); if (free) post.aperture.value = post.bars.value = 0
+    uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
+    const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
+    props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer); mirror.render(camera, below()); post.render(); compass()
+    if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
+    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame')
+    if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
+  }
+  reset(); msg('Folding the plane'); await step(); frame(performance.now()); await (renderer.backend as any).device.queue.onSubmittedWorkDone()
+  renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
+  const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, state: () => state, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+}

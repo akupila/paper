@@ -1,0 +1,10 @@
+// Flies complete random flights as fast as the GPU allows and reports how each one went.
+import puppeteer from 'puppeteer-core'
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 900000, args: ['--enable-unsafe-webgpu', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
+const p = await b.newPage(); await p.setViewport({ width: 640, height: 400 }); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 500))); await p.goto(`http://localhost:5199/?city=${process.env.CITY ?? 'nyc'}&weather=${process.env.WEATHER ?? "rain"}&level=6&auto&dpr=1`); await p.waitForFunction(() => window.__dbg?.frames() > 10, { timeout: 150000 })
+for (let k = 0; k < +(process.argv[2] ?? 4); k++) console.log(await p.evaluate(async k => {
+  const d = window.__dbg, f = d.fl, Q = d.renderer.backend.device.queue; d.renderer.setAnimationLoop(null); d.title(); d.release(); let maxV = 0, hits = 0, last = -9, bad = 0, maxClimb = 0, rnd = k * 7919 + 3; const R = () => (rnd = rnd * 16807 % 2147483647) / 2147483647, ks = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'], log = []
+  for (let i = 0; i < 60 * 600 && d.state() === 'fly'; i++) { if (i % 90 === 0) { d.keys.clear(); if (k > 0 && R() < .55) d.keys.add(ks[Math.floor(R() * (R() < .7 ? 2 : 4))]) } d.frame(performance.now()); if (i % 8 === 0) await Q.onSubmittedWorkDone(); if (i % 40 === 0) await new Promise(r => setTimeout(r)); const v = f.v.length(); maxV = Math.max(maxV, v); maxClimb = Math.max(maxClimb, f.v.y); if (!isFinite(v + f.p.x + f.wind.x)) { bad++; break } if (f.hitAt !== last) { if (f.hitAt - last > 1) hits++; last = f.hitAt } if (i % 1800 === 0) log.push(Math.round(f.p.y)) }
+  return `flight ${k}: ${d.state()} after ${f.time.toFixed(0)}s at ${[f.p.x, f.p.y, f.p.z].map(Math.round)} maxV ${maxV.toFixed(1)} maxClimb ${maxClimb.toFixed(1)} hits ${hits} lastHit ${f.lastHit} damage ${f.damage.toFixed(2)} NaN ${bad} heights/30s ${log}`
+}, k))
+await b.close()

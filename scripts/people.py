@@ -1,0 +1,77 @@
+"""People and what they sit at: walkers, guests, cafe tables, parasols, awnings, stop shelters; poles and wires of the tram. Called from build_models.py.
+Clothes with the code CLOTH take their colour from the game. The fraction of a limb's code says how it swings: +-.3 legs, +-.2 arms (src/props.ts)."""
+from helsinki import K, mat, MATTE, SIGN, GLASS, METAL, math, random
+CLOTH = 7; tau = math.tau
+TONE = [(.55, .33, .23), (.42, .235, .15), (.20, .10, .06), (.60, .39, .29)]; SKIN = [mat(c, .55) for c in TONE]; HAIR = [mat(c, .6) for c in ((.03, .02, .015), (.16, .085, .035), (.38, .25, .10), (.10, .10, .10))]
+LEGS = [(.022, .032, .065), (.018, .018, .02), (.24, .20, .14), (.05, .05, .055)]; SHOE = (.02, .017, .015)
+def oval(o, secs, m, n):
+    """A body through ellipses [(z, half depth, half width, x)], closed at both ends."""
+    V = [[o.v((x+a*math.cos(tau*i/n), b*math.sin(tau*i/n), z)) for i in range(n)] for z, a, b, x in secs]; k = o.slot(m)
+    for A, B in zip(V, V[1:]):
+        for i in range(n): f = o.bm.faces.new((A[i], A[(i+1) % n], B[(i+1) % n], B[i])); f.material_index = k; f.smooth = True
+    for c in (V[0][::-1], V[-1]): o.bm.faces.new(c).material_index = k
+def head(o, i, x, z, long, n):
+    s = SKIN[i % 4]; h = HAIR[(i*3+1) % 4]; o.tube((x-.01, 0, z-.18), (x, 0, z-.06), .05, .048, s, n, False)
+    oval(o, [(z-.115, .045, .036, x+.02), (z-.05, .085, .068, x+.008), (z+.03, .095, .074, x), (z+.09, .075, .060, x-.01), (z+.12, .03, .025, x-.015)] if n > 5 else [(z-.11, .05, .04, x+.01), (z, .095, .075, x), (z+.12, .04, .035, x-.01)], s, n)
+    oval(o, [(z-(.24 if long else .05), .045, .085 if long else .06, x-.07), (z+.02, .075, .086, x-.045), (z+.09, .088, .078, x-.022), (z+.137, .045, .04, x-.02)], h, n)
+def walker(i, lo):
+    o = K(); n = 5 if lo else 8; cl = lambda w=0: mat((.8, .8, .8), .85, CLOTH+w); lg = lambda w: mat(LEGS[i], .85, MATTE+w); sk = lambda w: mat(TONE[i], .55, MATTE+w); coat, skirt = i == 3, i == 1
+    for s in (-1, 1):
+        w = .3*s; y = s*.088; shin = lg(w); o.tube((0, y, .92), (.012, y, .50), .082, .060, lg(w), n, False); o.tube((.012, y, .50), (-.01, y, .07), .056, .040, shin, n, False); o.block(-.09, .16, y-.045, y+.045, 0, .085, mat(SHOE, .5, MATTE+w))
+        w = -.2*s; o.tube((-.005, s*.195, 1.41), (-.025, s*.245, 1.14), .054, .044, cl(w), n); o.tube((-.025, s*.245, 1.14), (.075, s*.24, .93), .042, .032, cl(w), n, False); o.tube((.075, s*.24, .93), (.10, s*.235, .85), .035, .025, sk(w), n)
+    hem = [(.52, .15, .215, 0), (.90, .125, .175, 0)] if coat else [(.84, .105, .165, 0)]
+    if skirt: oval(o, [(.50, .175, .215, 0), (.75, .15, .195, 0), (.98, .105, .150, 0)], mat((.09, .02, .03), .85), n)
+    oval(o, [*hem, (1.03, .10, .150, 0), (1.22, .118, .172, .004), (1.38, .112, .195, 0), (1.46, .070, .125, -.005), (1.50, .045, .055, -.005)], cl(), n); head(o, i, 0, 1.625, i == 1, n)
+    if i == 2: o.block(-.27, -.10, -.14, .14, 1.02, 1.44, mat((.03, .04, .05), .8))
+    if i == 0 and not lo: o.tube((.09, .28, .86), (.09, .28, .60), .012, .012, mat(SHOE, .6), 4, False); o.block(-.04, .22, .25, .31, .42, .64, mat((.12, .06, .03), .6))
+    o.finish(f'walk{i}'+('lo' if lo else ''))
+def sitter(i, lo):
+    """Sits on a chair at the origin with the table 62 cm ahead."""
+    o = K(); n = 5 if lo else 8; cl = mat((.8, .8, .8), .85, CLOTH); lg = mat(LEGS[i], .85); sk = SKIN[i % 4]; back = (-.06, .02, -.10, 0)[i]; X = lambda z: back*(z-.5)/.6
+    for s in (-1, 1):
+        kx = .40+.03*((i+s) % 3); o.tube((0, s*.09, .55), (kx, s*.11, .53), .085, .062, lg, n); o.tube((kx, s*.11, .53), (kx+.03*((i*2+s) % 3-1)*2, s*.10, .07), .058, .040, lg, n, False); o.block(kx-.08, kx+.17, s*.10-.045, s*.10+.045, 0, .085, mat(SHOE, .5))
+        sh = (X(1.0), s*.195, 1.0); el = (X(1.0)+.10, s*.265, .77); up = i == 2 and s == 1; ha = (.36, s*.12, .77) if not up else (.17, s*.07, 1.06); o.tube(sh, el, .054, .044, cl, n); o.tube(el, ha, .042, .030, cl, n); o.tube(ha, (ha[0]+.07, ha[1]*.8, ha[2]+(.03 if not up else .05)), .034, .024, sk, 5 if not lo else 4)
+    oval(o, [(.44, .13, .175, 0), (.62, .11, .160, X(.62)), (.82, .118, .172, X(.82)), (.98, .112, .195, X(.98)), (1.06, .070, .125, X(1.06)), (1.10, .045, .055, X(1.1))], cl, n); head(o, i, X(1.2)+.02, 1.225, i in (1, 3), n); o.finish(f'sit{i}'+('lo' if lo else ''))
+def cafe(four, lo):
+    o = K(); IRON = mat((.04, .04, .043), .45); TOP = mat((.50, .47, .42), .35); CL = mat((.8, .8, .8), .7, CLOTH); WICK = mat((1.0, .60, .24), .5, SIGN); GL = mat((.05, .055, .06), .05, GLASS); POR = mat((.75, .74, .72), .3)
+    o.tube((0, 0, .71), (0, 0, .735), .37, .37, TOP, 8 if lo else 18); o.tube((0, 0, 0), (0, 0, .71), .03, .03, IRON, 4 if lo else 6, False); o.tube((0, 0, 0), (0, 0, .03), .22, .20, IRON, 6 if lo else 12)
+    o.tube((.02, .05, .735), (.02, .05, .81), .032, .032, WICK, 6)
+    if not lo:
+        for a in (.6, 2.9, 4.3): o.tube((.20*math.cos(a), .20*math.sin(a), .735), (.20*math.cos(a), .20*math.sin(a), .87), .025, .034, GL, 6)
+        for a in (0, math.pi): o.tube((.24*math.cos(a), .24*math.sin(a), .735), (.24*math.cos(a), .24*math.sin(a), .75), .09, .11, POR, 10)
+    for k in range(4 if four else 2):
+        a = (0, math.pi, math.pi/2, -math.pi/2)[k]
+        with o.at(.62*math.cos(a), .62*math.sin(a), 0, a+math.pi):      # seat at the origin, looking at the table
+            o.block(-.21, .20, -.21, .21, .43, .465, CL)
+            if lo: o.block(-.23, -.19, -.2, .2, .5, .88, CL); continue
+            for x in (-.19, .18):
+                for y in (-.18, .18): o.tube((x*1.1, y*1.1, 0), (x, y, .44), .013, .013, IRON, 4, False)
+            for y in (-.19, .19): o.tube((-.19, y, .46), (-.25, y, .86), .013, .013, IRON, 4, False)
+            for z in (.62, .74, .86): o.block(-.25+.02*(.86-z), -.235+.02*(.86-z), -.2, .2, z-.045, z+.03, CL)
+    o.finish(('cafe4' if four else 'cafe2')+('lo' if lo else ''))
+def shade():
+    IRON = mat((.10, .10, .105), .5); CL = mat((.8, .8, .8), .85, CLOTH); BULB = mat((1.0, .62, .27), .5, SIGN)
+    o = K(); o.tube((0, 0, 0), (0, 0, 2.75), .028, .024, IRON, 6, False); o.tube((0, 0, 0), (0, 0, .08), .30, .26, IRON, 10); n = 8; R = [o.v((1.55*math.cos(tau*i/n), 1.55*math.sin(tau*i/n), 2.18)) for i in range(n)]; Q = [o.v((1.55*math.cos(tau*i/n), 1.55*math.sin(tau*i/n), 2.02)) for i in range(n)]; t = o.v((0, 0, 2.72)); k = o.slot(CL)
+    for i in range(n): o.bm.faces.new((R[i], R[(i+1) % n], t)).material_index = k; o.bm.faces.new((Q[i], Q[(i+1) % n], R[(i+1) % n], R[i])).material_index = k
+    for i in range(0, n, 2): a = tau*i/n; o.tube((.05*math.cos(a), .05*math.sin(a), 2.25), (1.1*math.cos(a), 1.1*math.sin(a), 2.32), .010, .010, IRON, 3, False); o.tube((.62*math.cos(a), .62*math.sin(a), 2.17), (.62*math.cos(a), .62*math.sin(a), 2.27), .045, .045, BULB, 6)
+    o.finish('parasol')
+    o = K()                        # awning: fixed to a wall behind it, x out into the street, 3 m of shopfront
+    o.poly([(0, -1.5, 3.15), (1.7, -1.5, 2.55), (1.7, 1.5, 2.55), (0, 1.5, 3.15)], CL); o.poly([(1.7, -1.5, 2.55), (1.7, -1.5, 2.33), (1.7, 1.5, 2.33), (1.7, 1.5, 2.55)], CL)
+    for y in (-1.45, 1.45): o.tube((0, y, 2.45), (1.65, y, 2.53), .016, .016, IRON, 4, False)
+    for y in (-.75, .75): o.tube((.55, y, 2.72), (.55, y, 2.83), .05, .05, BULB, 6)
+    o.finish('awning')
+def stops():
+    ST = mat((.10, .105, .11), .45); GL = mat((.05, .055, .06), .06, GLASS); AD = mat((.52, .56, .60), .5, SIGN); WD = mat((.30, .17, .08), .6)
+    o = K(); o.block(-2.1, 2.1, -.95, .55, 2.35, 2.45, ST)        # back towards -y, open towards the road (+y)
+    for x in (-2.0, -.67, .67, 2.0): o.block(x-.03, x+.03, -.86, -.80, .0, 2.35, ST)
+    for x in (-1.335, 0, 1.335): o.block(x-.62, x+.62, -.84, -.825, .18, 2.2, GL)
+    o.block(-2.05, -1.93, -.8, .35, .1, 2.3, ST); o.block(-2.07, -2.05, -.7, .25, .35, 2.1, AD); o.block(-1.93, -1.91, -.7, .25, .35, 2.1, AD); o.block(-1.2, 1.2, -.70, -.32, .42, .47, WD)
+    for x in (-1.0, 1.0): o.block(x-.03, x+.03, -.6, -.42, 0, .42, ST)
+    o.block(-1.2, 1.2, -.15, -.05, 2.32, 2.36, mat((.95, .85, .66), .5, SIGN)); o.tube((2.6, .35, 0), (2.6, .35, 2.9), .035, .035, ST, 6, False); o.block(2.35, 2.85, .33, .37, 2.35, 2.85, mat((.03, .12, .35), .4)); o.finish('shelter')
+    o = K(); o.tube((0, 0, 0), (0, 0, 1), .085, .065, mat((.13, .135, .14), .5), 8); o.finish('pole')            # both stretched to size in the game
+    o = K(); W = mat((.035, .033, .03), .5); [o.poly([(0, a, b), (1, a, b), (1, -a, -b), (0, -a, -b)], W) for a, b in ((.016, 0), (0, .016))]; o.finish('wire')
+def build():
+    for lo in (False, True):
+        for i in range(4): walker(i, lo); sitter(i, lo)
+        cafe(False, lo); cafe(True, lo)
+    shade(); stops()

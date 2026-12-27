@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Downloads the OpenStreetMap extracts used by build_city.py (ODbL, (c) OpenStreetMap contributors).
+set -euo pipefail
+cd "$(dirname "$0")/.." && mkdir -p data/raw/{nyc,tokyo,paris,dubai,helsinki} data/raw/font
+get() { curl -fsS -m 280 -A "osm-extract-script/1.0" --data-urlencode "data=$(cat)" https://overpass-api.de/api/interpreter -o "data/raw/$1.json"; }
+get nyc/core <<'Q'
+[out:json][timeout:180][bbox:40.7345,-74.0060,40.7625,-73.9660];
+(
+  way["building"];
+  way["building:part"];
+  relation["building"];
+  way["highway"];
+  way["leisure"~"park|garden"];
+  way["natural"="water"];
+  relation["natural"="water"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+);
+out body geom;
+Q
+get nyc/wide <<'Q'
+[out:json][timeout:240][bbox:40.66,-74.09,40.85,-73.88];
+(
+  way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-5][0-9][0-9])([.]|$| )"];
+  way["natural"="coastline"];
+  way["leisure"="park"]["name"="Central Park"];
+  relation["leisure"="park"]["name"="Central Park"];
+  way["man_made"="bridge"];
+);
+out body geom;
+Q
+# The other cities: a detailed core, the skyline around it, and a wider cut of the coast where there is one.
+get tokyo/core <<'Q'
+[out:json][timeout:240][bbox:35.6424,139.7255,35.6748,139.7654];
+(
+  way["building"];
+  way["building:part"];
+  relation["building"];
+  relation["building:part"];
+  way["highway"];
+  way["leisure"~"park|garden"];
+  relation["leisure"~"park|garden"];
+  way["natural"~"water|wood"];
+  relation["natural"="water"];
+  way["railway"="rail"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+);
+out body geom;
+Q
+get tokyo/wide <<'Q'
+[out:json][timeout:280][bbox:35.575,139.645,35.745,139.850];
+(
+  way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-6][0-9][0-9])([.]|$| )"];
+  way["building"]["building:levels"~"^(1[2-9]|[2-9][0-9])$"];
+  way["natural"="coastline"];
+  way["leisure"="park"](if:length()>1400);
+  relation["leisure"="park"];
+);
+out body geom;
+Q
+get tokyo/coast <<'Q'
+[out:json][timeout:200][bbox:35.52,139.60,35.80,139.90];
+way["natural"="coastline"];
+out body geom;
+Q
+get paris/core <<'Q'
+[out:json][timeout:280][bbox:48.8420,2.2696,48.8748,2.3194];
+(
+  way["building"];
+  way["building:part"];
+  relation["building"];
+  relation["building:part"];
+  way["highway"];
+  way["leisure"~"park|garden|pitch"];
+  relation["leisure"~"park|garden"];
+  way["natural"~"water|sand"];
+  relation["natural"="water"];
+  way["landuse"~"grass|brownfield|construction"];
+  way["railway"~"rail|subway|light_rail"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+);
+out body geom;
+Q
+get paris/wide <<'Q'
+[out:json][timeout:280][bbox:48.775,2.170,48.942,2.419];
+(
+  way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-8][0-9][0-9])([.]|$| )"];
+  way["building"]["building:levels"~"^(1[2-9]|[2-9][0-9]|1[0-9][0-9])$"];
+  way["natural"="coastline"];
+  way["natural"="water"](if:length()>1200);
+  relation["natural"="water"];
+  way["leisure"="park"](if:length()>1400);
+  relation["leisure"="park"];
+);
+out body geom;
+Q
+get dubai/core <<'Q'
+[out:json][timeout:280][bbox:25.1808,55.2563,25.2136,55.2925];
+(
+  way["building"];
+  way["building:part"];
+  relation["building"];
+  relation["building:part"];
+  way["highway"];
+  way["leisure"~"park|garden|pitch"];
+  relation["leisure"~"park|garden"];
+  way["natural"~"water|sand"];
+  relation["natural"="water"];
+  way["landuse"~"grass|brownfield|construction"];
+  way["railway"~"rail|subway|light_rail"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+);
+out body geom;
+Q
+get dubai/wide <<'Q'
+[out:json][timeout:280][bbox:25.110,55.180,25.285,55.370];
+(
+  way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-8][0-9][0-9])([.]|$| )"];
+  way["building"]["building:levels"~"^(1[2-9]|[2-9][0-9]|1[0-9][0-9])$"];
+  way["natural"="coastline"];
+  way["natural"="water"](if:length()>1200);
+  relation["natural"="water"];
+  way["leisure"="park"](if:length()>1400);
+  relation["leisure"="park"];
+);
+out body geom;
+Q
+get dubai/coast <<'Q'
+[out:json][timeout:280][bbox:25.03,55.08,25.37,55.47];
+way["natural"="coastline"];
+out body geom;
+Q
+get helsinki/core <<'Q'
+[out:json][timeout:280][bbox:60.1564,24.9128,60.1895,24.9790];
+(
+  way["building"];
+  way["building:part"];
+  relation["building"];
+  relation["building:part"];
+  way["highway"];
+  way["leisure"~"park|garden|pitch"];
+  relation["leisure"~"park|garden"];
+  way["natural"~"water|sand|wood|bare_rock"];
+  relation["natural"~"water|wood|bare_rock"];
+  way["landuse"~"grass|brownfield|construction|cemetery"];
+  way["railway"~"rail|tram|platform"];
+  node["natural"="tree"];
+  node["highway"="traffic_signals"];
+);
+out body geom;
+Q
+get helsinki/wide <<'Q'
+[out:json][timeout:280][bbox:60.095,24.790,60.255,25.105];
+(
+  way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-8][0-9][0-9])([.]|$| )"];
+  way["building"]["building:levels"~"^(1[2-9]|[2-9][0-9]|1[0-9][0-9])$"];
+  way["natural"="coastline"];
+  way["natural"="water"](if:length()>1200);
+  relation["natural"="water"];
+  way["leisure"="park"](if:length()>1400);
+  relation["leisure"="park"];
+);
+out body geom;
+Q
+get helsinki/coast <<'Q'
+[out:json][timeout:280][bbox:60.02,24.65,60.33,25.25];
+way["natural"="coastline"];
+out body geom;
+Q
+# life in the streets: cafes and bars with their terraces, bus and tram stops
+for c in nyc:40.7345,-74.0060,40.7625,-73.9660 tokyo:35.6424,139.7255,35.6748,139.7654 paris:48.8420,2.2696,48.8748,2.3194 dubai:25.1808,55.2563,25.2136,55.2925 helsinki:60.1564,24.9128,60.1895,24.9790; do
+get "${c%%:*}/life" <<Q
+[out:json][timeout:180][bbox:${c#*:}];
+(
+  node["amenity"~"^(cafe|restaurant|bar|pub|ice_cream)$"];
+  way["leisure"="outdoor_seating"];
+  node["railway"="tram_stop"];
+  node["highway"="bus_stop"];
+);
+out body geom;
+Q
+done
+# Noto Sans JP (SIL Open Font License) for the shop signs in Tokyo
+[ -f data/raw/font/NotoSansJP.ttf ] || curl -fsSL -A "osm-extract-script/1.0" -o data/raw/font/NotoSansJP.ttf "https://github.com/google/fonts/raw/main/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"
+# lettering on the trains and ferries in Helsinki (SIL Open Font License)
+for f in anton/Anton-Regular playfairdisplaysc/PlayfairDisplaySC-Black; do [ -f "data/raw/font/${f#*/}.ttf" ] || curl -fsSL -A "osm-extract-script/1.0" -o "data/raw/font/${f#*/}.ttf" "https://github.com/google/fonts/raw/main/ofl/$f.ttf"; done
