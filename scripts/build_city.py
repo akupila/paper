@@ -11,7 +11,7 @@ Polygons are processed in (x, n) with n = north = -z.
 import json, math, os, random, re, sys
 import numpy as np
 import shapely, shapely.affinity, shapely.prepared
-from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box
+from shapely.geometry import Polygon, MultiPolygon, LineString, MultiPoint, Point, box
 from shapely.ops import unary_union, linemerge, polygonize
 from shapely.strtree import STRtree
 import mapbox_earcut as earcut
@@ -98,7 +98,7 @@ for e in osm:
     if t.get('location') == 'underground' or t.get('building') in ('roof', 'no') : continue
     g = poly_of(e)
     if g is None or g.is_empty: continue
-    h = num(t.get('height')) or (num(t.get('building:levels'), 0) * 3.4) or (12.0 if NYC else 0)
+    h = num(t.get('height')) or (num(t.get('building:levels'), 0) * 3.4)
     mn = num(t.get('min_height'), None)
     if mn is None: mn = num(t.get('building:min_level'), 0) * 3.4
     for p in polys(g):
@@ -119,7 +119,9 @@ for r in outl:
         r['h'] = min(r['h'], max(6, min(parts[i]['h'] for i in idx)))
     B.append(r)
 B += parts
-if not NYC:         # heights the survey lacks follow plot size and the kind of street outside
+for r in B:
+    if r['t'].get('building') == 'construction' and NYC: r['h'] = min(r['h'], 22)       # 2 World Trade Center is still a podium
+if True:            # heights the survey lacks follow plot size and the kind of street outside
     main = STRtree([LineString([P(g) for g in e['geometry']]) for e in osm if e['type'] == 'way' and e.get('tags', {}).get('highway') in ('trunk', 'primary', 'secondary', 'tertiary')])
     for r in B:
         if r['h'] > 0: continue
@@ -128,22 +130,18 @@ if not NYC:         # heights the survey lacks follow plot size and the kind of 
         lo, hi = (2, 3) if a < 130 else (3, 5) if a < 320 else (4, 9) if a < 1100 else (4, 11)
         r['h'] = k.uniform(lo, hi) * (1.75 if busy else 1) * 3.2 + 1; r['guess'] = True
     if CITY != 'dubai': B = [r for r in B if not (r['p'].centroid.distance(Point(0, 0)) < 75 and (r['h'] > 40 or r['mn'] > 20 or 'Pilier' in r['t'].get('name', '')))]      # the landmark is a dedicated Blender model
-esb_pt = Point(0, 0)
-ESB_IDS = set()
-for r in B:
-    if NYC and r['p'].distance(esb_pt) < 30 and r['p'].centroid.distance(esb_pt) < 45: r['esb'] = r['part']
-B = [r for r in B if not (r.get('esb') and r['mn'] >= 329)]   # the mast is a dedicated Blender model
-print('buildings', len(B), 'esb parts', [(r['mn'], r['h']) for r in B if r.get('esb')])
+if NYC:       # the towers and anchorages of the bridges are models
+    BR = [Point(1407+.691*a, -806-.7225*a) for a in (-545, -243, 243, 545)]+[Point(1889+.3895*a, -610-.921*a) for a in (-472, -224, 224, 472)]; n = len(B); B = [r for r in B if r['t'].get('building') != 'bridge' and not any(r['p'].distance(q) < 9 for q in BR)]; print('bridge towers dropped', n-len(B))
+print('buildings', len(B))
 
 # Well-known buildings the survey says too little about: style and colour by map id, or by place as (x, n, radius)
-LOOK = dict(nyc={(871.5, 351, 46): (BRICK, (204, 200, 190)), 487519790: (STONE, (206, 196, 172))},
+LOOK = dict(
     helsinki={1331998: (STONE, (228, 196, 122)), 1320784: (STONE, (230, 200, 128)), 122595247: (STONE, (230, 202, 134)), 1693201: (STONE, (228, 204, 146)), 22296373: (STONE, (222, 204, 160)), 6635: (STONE, (166, 154, 134)), 122595207: (STONE, (158, 152, 144)), 17342988: (BRICK, (158, 108, 84)), 122595243: (STONE, (206, 190, 158))},
     paris={2778854: (STONE, (216, 202, 174)), 79219308: (STONE, (218, 208, 188))}).get(CITY, {})
 for r in B:
     o = r.get('o', r); t = {**o['t'], **r['t']}; key = random.Random(o['id'])
     mat = t.get('building:material'); area = o['p'].area; H = max(o['h'], r['h']); y = num((t.get('start_date') or '')[:4])
-    if r.get('esb'): s = ESB
-    elif mat == 'glass': s = GLASS
+    if mat == 'glass': s = GLASS
     elif mat == 'brick': s = BRICK
     elif mat in ('stone', 'masonry', 'plaster'): s = STONE
     elif mat in ('metal',): s = GLASS
@@ -156,7 +154,6 @@ for r in B:
     c = colour(t.get('building:colour')); 
     if c is None or (s == GLASS and sum(c) > 420):
         c = key.choice(STYLE.get('pal', PAL).get(s, PAL[STONE])); k = key.uniform(.86, 1.1); c = [min(225, v * k) for v in c]
-    if s == ESB: c = (188, 178, 160)
     r['s'], r['c'], r['seed'] = s, [int(v) for v in c], (key.randrange(256), key.randrange(256))
     v = colour(t.get('building:colour')); look = LOOK.get(o['id']) or LOOK.get(r['id']) or next((q for a, q in LOOK.items() if isinstance(a, tuple) and r['p'].centroid.distance(Point(a[:2])) < a[2]), None)
     if v and s == GLASS and mat not in ('glass', 'metal') and sum(v) > 420 and H < 270: s = STONE if v[0] > v[2]+9 else MODERN; r['s'], r['c'] = s, [int(q) for q in v]       # nobody paints glass beige
@@ -177,6 +174,12 @@ for l in CFG['landmark']:       # other monuments with a model of their own: the
     c = Point(l['at'][0], -l['at'][2]); own = [r for r in B if r['id'] in l.get('drop', ()) or r['p'].centroid.distance(c) < l['replaces'] and r['id'] not in l.get('keep', ()) and r['mn'] >= l.get('above', -1)]; most = l.get('solid', 400); B = [r for r in B if r not in own or r['mn'] < 3 and r['h'] > 4 and r['p'].area < most]
     for r in own: r['model'] = True; r['h'] = max(x['h'] for x in own) if most == 400 else r['h']
     print(l['model'], 'replaces', [(round(r['p'].area), r['mn']) for r in own], 'kept', sum(1 for r in B if r.get('model')))
+TOWER = None
+if NYC:       # One World Trade Center: a square of 65 m that turns by 45 degrees on its way up, in eight tall triangles of glass. Below, as steps for everything that asks how high the city is
+    base = [(14.1, -44.0), (43.9, 13.6), (-14.1, 43.6), (-44.0, -14.1)]; top_ = [(29.1, -14.9), (14.8, 28.7), (-28.9, 15.1), (-15.1, -29.0)]; TOWER = (base, top_)
+    for t0, t1 in ((-.15, .2), (.2, .45), (.45, .7), (.7, 1)):
+        c = max(t0, 0); q = MultiPoint([(a[0]+(b[0]-a[0])*c, a[1]+(b[1]-a[1])*c) for a in base for b in sorted(top_, key=lambda b: math.dist(a, b))[:2]]).convex_hull
+        B.append(dict(p=shapely.orient_polygons(q), h=54+363*t1, mn=0, t={}, part=False, id=10**12+int(t1*100), model=True, s=GLASS, c=[96, 118, 138], seed=(60, 120)))
 for l in CFG['landmark']:       # `pads`: ground the model itself stands on, [x0, y0, x1, y1, height] along its own axes
     for i, (x0, y0, x1, y1, h) in enumerate(l.get('pads', ())):
         p = shapely.affinity.translate(shapely.affinity.rotate(box(x0, y0, x1, y1), l['yaw'], origin=(0, 0), use_radians=True), l['at'][0], -l['at'][2]); print(l['model'], 'pad over', [(r['id'], round(r['p'].intersection(p).area), round(r['h'])) for r in B if not r.get('model') and r['p'].intersects(p)])
@@ -333,8 +336,19 @@ def pitched(S, r, p, ye):
             q = Point(k.uniform(x0, x1), k.uniform(y0, y1))
             if top.contains(q): mr = np.asarray(p.minimum_rotated_rectangle.exterior.coords); e = max((mr[i+1]-mr[i] for i in range(4)), key=lambda v: np.hypot(*v)); props['chimney'].append((q.x, y((q.x, q.y))-.7, -q.y, math.atan2(e[1], e[0]), k.uniform(.9, 2.3), k.uniform(1.9, 2.8), k.uniform(.6, .9)))
 if STYLE.get('mansard'): streets = STRtree([LineString([P(g) for g in e['geometry']]) for e in osm if e['type'] == 'way' and e.get('tags', {}).get('highway') in ('trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'pedestrian', 'living_street')])
-props = {k: [] for k in ('tank', 'hvac', 'bulkhead', 'vent', 'lamp', 'signal', 'tree', 'steam', 'parked')}
+props = {k: [] for k in ('tank', 'hvac', 'bulkhead', 'vent', 'lamp', 'signal', 'tree', 'steam', 'parked', *(('unit', 'cond', 'tower') if NYC else ()))}
 if STYLE.get('mansard') or STYLE.get('pitched'): props['chimney'] = []
+if TOWER:
+    S = sink(1, 1); base, top_ = TOWER; bb = (GLASS, 60, 120, WALL); gc = (96, 118, 138)
+    for a, b in zip(base, base[1:]+base[:1]):
+        L = math.dist(a, b); d = ((b[0]-a[0])/L, (b[1]-a[1])/L); quad(S, a, b, 0, 54, (d[1], 0, d[0]), [(0, 0, L, 54), (L, 0, L, 54), (L, 54, L, 54), (0, 54, L, 54)], bb, (*gc, 0))
+    def pane(a, b, c, ya, yc):       # a, b level at ya, the point c at yc
+        A, B_, C = (np.array((p[0], y, -p[1])) for p, y in ((a, ya), (b, ya), (c, yc))); N = np.cross(B_-A, C-A); N = N/np.linalg.norm(N); m = np.array((a[0]+b[0], 0, -a[1]-b[1])); idx = [0, 1, 2]
+        if N@m < 0: N = -N; idx = [0, 2, 1]
+        L = math.dist(a, b); S.poly([tuple(A), tuple(B_), tuple(C)], idx, tuple(N), [(0, ya, L, 417), (L, ya, L, 417), (L/2, yc, L, 417)], bb, (*gc, 54))
+    for i, a in enumerate(base):
+        b = base[(i+1) % 4]; m = ((a[0]+b[0])/2, (a[1]+b[1])/2); pane(a, b, min(top_, key=lambda t: math.dist(t, m)), 54, 417)
+        t = sorted(top_, key=lambda t: math.dist(t, a))[:2]; pane(t[0], t[1], a, 417, 54)
 for k, r in enumerate(B):
     p, h, mn, t = r['p'], r['h'], r['mn'], r['t']; c0 = p.centroid; S = sink(c0.x, c0.y)
     shape = t.get('roof:shape', 'flat'); rb = (r['s'], *r['seed'], ROOF); tb = (r['s'], *r['seed'], TRIM); col = (*r['c'], 0)
@@ -408,9 +422,17 @@ for k, r in enumerate(B):
             if area > 160 and STYLE.get('huts', True) and (q := place(3)): props['bulkhead'].append((q.x, y, -q.y, rot, R.uniform(3.2, 6), R.uniform(2.6, 4.2), R.uniform(3, 5)))
             if r['s'] in (BRICK, STONE) and 20 < h < 190 and STYLE['tank'] and R.random() < STYLE['tank'] and (q := place(2.6)): props['tank'].append((q.x, y, -q.y, R.uniform(0, 6.28), *([R.uniform(.85, 1.25)]*3)))
             for _ in range(min(9, int(area / 170) + R.randrange(3))):
-                if q := place(1.8): props['hvac'].append((q.x, y, -q.y, rot + R.choice([0, math.pi/2]), R.uniform(1.6, 3.6), R.uniform(1.1, 2.1), R.uniform(1.4, 2.6)))
+                if q := place(1.8): NYC and props['unit'].append((q.x, y, -q.y, rot + R.choice([0, math.pi/2]), *([R.uniform(.85, 1.35)]*3))) or not NYC and props['hvac'].append((q.x, y, -q.y, rot + R.choice([0, math.pi/2]), R.uniform(1.6, 3.6), R.uniform(1.1, 2.1), R.uniform(1.4, 2.6)))
             for _ in range(R.randrange(2, 6)):
                 if q := place(.6): props['vent'].append((q.x, y, -q.y, 0, *([R.uniform(.7, 1.5)]*3)))
+            if NYC and area > 130:
+                F = random.Random(r['id']+77); R0, R = R, F
+                if area > 420 and h > 24:
+                    for _ in range(min(3, 1+int(area/1400))):
+                        if q := place(3.1): props['tower'].append((q.x, y, -q.y, rot, *([F.uniform(.85, 1.15)]*3))); F.random() < .22 and props['steam'].append((q.x, y+4.2, -q.y, 0, 1.9, 1.9, 1.9))
+                for _ in range(min(5, 1+int(area/330))):
+                    if q := place(1.7): props['cond'].append((q.x, y, -q.y, rot+F.choice([0, math.pi/2]), *([F.uniform(.95, 1.35)]*3)))
+                R = R0
             if h > 45 and R.random() < .1 and (q := place(.5)): props['steam'].append((q.x, y + 2, -q.y, 0, 1.6, 1.6, 1.6))
 
 # ---------------------------------------------------------------- coastline and far city
@@ -430,10 +452,13 @@ for c in coast:
         for i in ctree.query(left, 'within'): score[i] += L     # OSM: land lies on the left
         for i in ctree.query(right, 'within'): score[i] -= L
 land = unary_union([c for c, s in zip(cells, score) if s > 0]) if coast else frame; print('land km2', round(land.area/1e6, 1), 'of', round(frame.area/1e6), 'landmark on land', land.contains(Point(0, 0)))
-if not NYC:         # rivers and lakes are mapped as areas
+if True:            # rivers and lakes are mapped as areas
     wet = [q for e in [*wide, *osm] if e.get('tags', {}).get('natural') == 'water' and e['type'] != 'node' and (q := poly_of(e)) is not None and q.area > 350]
     land = land.difference(unary_union(wet)).buffer(0); print('water areas', len(wet), 'land km2', round(land.area/1e6, 1))
-core_box = box(-1700, -1540, 1650, 1555) if NYC else box(-1740, -1740, 1740, 1740)
+core_box = box(-1740, -1740, 1740, 1740); ISLE = None; BRIDGES = Polygon()
+if NYC:             # piers, the small islands of the harbour, and the corridors of the two bridges
+    import isle; land = land.union(unary_union([q for e in osm if e.get('tags', {}).get('man_made') == 'pier' and (q := poly_of(e)) is not None and q.area > 120]).buffer(.3)).buffer(-.2).buffer(.2)
+    ISLE = Polygon(isle.shore(CFG, next((l['at'][0], -l['at'][2]) for l in CFG['landmark'] if l['model'] == 'libertyisle'))); land = land.difference(ISLE.buffer(4)); BRIDGES = unary_union([LineString([(1407+.691*a, -806-.7225*a), (1407+.691*b, -806-.7225*b)]).buffer(24) for a, b in ((-560, 1060),)]+[LineString([(1889-.3895*770, -610+.921*770), (1889+.3895*770, -610-.921*770)]).buffer(26)]); small = unary_union([q for q in polys(land) if q.area < 2.5e6]); isles_ = load('isles'); [e['tags'].setdefault('height', '13' if e['type'] == 'relation' else '9') for e in isles_]; wide += isles_
 far = Sink()
 def simple_box(S, p, h, s, c, seed):
     p = shapely.orient_polygons(p); r = dict(s=s, seed=seed, c=c, mn=0, part=True)
@@ -441,7 +466,7 @@ def simple_box(S, p, h, s, c, seed):
 nfar = 0; tall = []
 for e in wide:
     t = e.get('tags', {})
-    if 'building' not in t or not ('height' in t or (not NYC and 'building:levels' in t)): continue
+    if 'building' not in t or not ('height' in t or 'building:levels' in t): continue
     g = poly_of(e)
     if g is None: continue
     h = min(num(t.get('height')) or num(t.get('building:levels'), 10)*3.5, 545)
@@ -452,8 +477,8 @@ for e in wide:
         if h > 200 and q.area > 900:   # taper supertalls a little so they do not read as slabs
             simple_box(far, q, h*.82, s, c, (rng.randrange(256), rng.randrange(256))); q2 = shapely.affinity.scale(q, .7, .7); simple_box(far, q2, h, s, c, (9, 9))
         else: simple_box(far, q, h, s, c, (rng.randrange(256), rng.randrange(256)))
-parkp = unary_union([q for e in wide if e.get('tags', {}).get('leisure') == 'park' and (q := poly_of(e)) is not None and (NYC or (q.area > 5e4 and q.distance(core_box) > 5))])
-ttree = STRtree(tall); nfill = 0; cR, sR = math.cos(-GRID_ROT), math.sin(-GRID_ROT); landp = shapely.prepared.prep(land.buffer(-25)); corep = core_box.buffer(30); prk = shapely.prepared.prep(parkp.buffer(25))
+parkp = unary_union([q for e in wide if e.get('tags', {}).get('leisure') == 'park' and (q := poly_of(e)) is not None and q.area > 5e4 and q.distance(core_box) > 5])
+ttree = STRtree(tall); nfill = 0; cR, sR = math.cos(-GRID_ROT), math.sin(-GRID_ROT); landp = shapely.prepared.prep(land.buffer(-25)); corep = core_box.buffer(30); prk = shapely.prepared.prep(unary_union([parkp.buffer(25), BRIDGES.buffer(20), *([small] if NYC else [])]))
 for iu in range(-110, 111):
     for iv in range(-150, 151):
         u, v = iu*96 + 48, iv*66 + 33
@@ -476,13 +501,13 @@ W = dict(motorway=15, trunk=15, primary=17.5, secondary=16.5, tertiary=12, resid
 roads = []; decks = []; spans = []
 for e in osm:
     t = e.get('tags', {}); hw = t.get('highway')
-    if e['type'] != 'way' or hw not in W or t.get('tunnel') == 'yes' or t.get('area') == 'yes' or (NYC and num(t.get('layer'), 0) != 0) or num(t.get('layer'), 0) < 0 or t.get('service') in ('parking_aisle', 'driveway'): continue
+    if e['type'] != 'way' or hw not in W or t.get('tunnel') == 'yes' or t.get('area') == 'yes' or num(t.get('layer'), 0) < 0 or NYC and (t.get('bridge') and hw.endswith('_link') or 'Bridge' in t.get('name', '') and t.get('bridge')) or t.get('service') in ('parking_aisle', 'driveway'): continue
     if CITY == 'dubai': hw = {'motorway': 'trunk', 'motorway_link': 'primary_link'}.get(hw, hw)       # these run at street level
     lanes = num(t.get('lanes')); w = W[hw]
     if CITY == 'paris' and hw == 'service' and t.get('name', '').startswith('Pont'): hw, w, lanes = 'tertiary', 9, 1      # Pont d'Iéna is mapped as a building site at the moment
     if lanes and hw != 'service': w = min(44 if t.get('junction') in ('roundabout', 'circular') else 24, lanes*3.2 + (4.6 if hw not in ('motorway', 'motorway_link') else 1)) 
     if hw in ('residential', 'unclassified'): w = max(9.2, min(w, 12)) if NYC else W[hw]
-    if not NYC and len(e['geometry']) > 1 and (t.get('bridge') or num(t.get('layer'), 0) > 0):
+    if len(e['geometry']) > 1 and (t.get('bridge') or num(t.get('layer'), 0) > 0):
         l = LineString([P(g) for g in e['geometry']])
         if hw == 'motorway': decks.append(dict(l=l, w=max(9, (lanes or 2)*3.4 + 2.4), lanes=int(lanes or 2), one=t.get('oneway') == 'yes')); continue      # elevated expressway
         spans.append(l.buffer(w/2 + 2.6, cap_style='flat'))
@@ -492,7 +517,7 @@ if CITY == 'dubai':     # the metro viaduct along Sheikh Zayed Road
     for e in osm:
         t = e.get('tags', {})
         if e['type'] == 'way' and t.get('railway') in ('subway', 'light_rail') and (t.get('bridge') or num(t.get('layer'), 0) > 0): decks.append(dict(l=LineString([P(g) for g in e['geometry']]), w=5, lanes=1, one=True, rail=True))
-clip = box(-1760, -1600, 1710, 1610) if NYC else box(-1780, -1780, 1780, 1780)
+clip = box(-1780, -1780, 1780, 1780)
 if spans: land = land.union(unary_union(spans).buffer(6).buffer(-5.5))       # bridges across water
 R = unary_union([r['l'].buffer(r['w']/2, cap_style='round' if r['hw'] != 'service' else 'flat') for r in roads]).buffer(STYLE['close']).buffer(-STYLE['close']).simplify(.08)
 bu = unary_union([r['p'].buffer(.01) for r in B if r['mn'] < 3 and r['p'].area > 30 and not r.get('model')])
@@ -579,8 +604,8 @@ big = [r for r in roads if r['hw'] not in ('service', 'motorway', 'motorway_link
 nodes = defaultdict(set)
 for i, r in enumerate(big):
     for c in r['l'].coords: nodes[(round(c[0], 1), round(c[1], 1))].add((r['name'], round((math.atan2(*(np.subtract(r['l'].coords[-1], r['l'].coords[0])[::-1])) % math.pi) / .5)))
-isec = [Point(k) for k, v in nodes.items() if len({a for a, _ in v} if NYC else v) > 1]
-if not NYC:         # only where there really are lights, one per crossing
+isec = [Point(k) for k, v in nodes.items() if len(v) > 1]
+if True:            # only where there really are lights, one per crossing
     lights = STRtree([Point(P(e)) for e in osm if e['type'] == 'node' and e['tags'].get('highway') == 'traffic_signals']); keep = []
     for p in isec:
         if len(lights.query(p, 'dwithin', 22)) and all(p.distance(q) > 16 for q in keep): keep.append(p)
@@ -618,7 +643,7 @@ print('crosswalks', ncw, 'intersections', len(isec))
 # ---------------------------------------------------------------- traffic paths
 groups = defaultdict(list)
 for r in big:
-    if r['name'] or (not NYC and r['w'] >= 9): groups[(r['name'] or r['hw'], r['one'])].append(r)
+    if r['name'] or r['w'] >= 9: groups[(r['name'] or r['hw'], r['one'])].append(r)
 DECK = 11.4; traffic = []; itree = STRtree(isec)
 for (name, one), rs in groups.items():
     # keep digitised direction (one-way = travel direction): chain by endpoints
@@ -655,6 +680,10 @@ if decks:
             cur = next((x for x in starts[key(cur['l'].coords[-1])] if id(x) not in seen), None)
         l = LineString(co).simplify(.15)
         if l.length > 220 and not d.get('rail'): traffic.append(dict(name='deck', w=d['w'], lanes=d['lanes'], one=True, axis=0, y=DECK, pts=[[round(x, 2), round(-y, 2)] for x, y in l.coords], stops=[]))
+if NYC:       # both ways over the Brooklyn Bridge, two lanes each; `h` is how high the road is at each point
+    zr = lambda a: 41.5-3.5*(a/243)**2 if abs(a) < 243 else 38-11*(abs(a)-243)/284 if abs(a) < 527 else max(.25, 27-26.75*(abs(a)-527)/(398 if a < 0 else 560))
+    for way in (1, -1):
+        A = [a for a in range(-920, 1000, 20)][::way]; traffic.append(dict(name='Brooklyn Bridge', w=8.6, lanes=2, one=True, axis=0, y=20, pts=[[round(1407+.691*a+.7225*-8.1*way, 2), round(806+.7225*a+.691*8.1*way, 2)] for a in A], h=[round(zr(a), 2) for a in A], stops=[]))
 print('traffic paths', len(traffic), round(sum(LineString(t['pts']).length for t in traffic)/1000), 'km')
 
 # ---------------------------------------------------------------- street furniture
@@ -665,7 +694,7 @@ for r in big:
         x, y_ = c.x - f[1]*s*(r['w']/2+.7), c.y + f[0]*s*(r['w']/2+.7)
         if not Rp.contains(Point(x, y_)): props['lamp'].append((x, .16, -y_, math.atan2(f[0]*s, -f[1]*s) + math.pi/2, 1, 1, 1))
         # street trees fill gaps the OSM survey missed
-        if (r['hw'] in STYLE['palms'] if 'palms' in STYLE else r['hw'] == ('residential' if NYC else 'tertiary')) and rng.random() < .55:
+        if (r['hw'] in STYLE['palms'] if 'palms' in STYLE else r['hw'] == 'tertiary' and not NYC) and rng.random() < .55:
             o = -s*(r['w']/2+1.3); x, y_ = c.x - f[1]*o + f[0]*9, c.y + f[0]*o + f[1]*9; pt = Point(x, y_)
             if not Rp.contains(pt) and not len(btree.query(pt.buffer(1.6), 'intersects')) and not any(q.contains(pt) for q in spans): props['tree'].append((x, .16, -y_, rng.uniform(0, 6.28), *([rng.uniform(.55, .95)]*3)))
         if rng.random() < .05: props['steam'].append((c.x - f[1]*r['w']*.2, .03, -(c.y + f[0]*r['w']*.2), 0, 1, 1, 1))
@@ -758,6 +787,17 @@ seats = SL.terraces(CITY, [(P(e), e['tags'].get('outdoor_seating')) for e in lif
 foot = [LineString([P(g) for g in e['geometry']]) for e in osm if e['type'] == 'way' and e.get('tags', {}).get('highway') in ('footway', 'pedestrian', 'path') and e['tags'].get('footway') not in ('sidewalk', 'crossing') and e['tags'].get('tunnel') != 'yes' and e['tags'].get('area') != 'yes' and num(e['tags'].get('layer'), 0) == 0 and len(e['geometry']) > 1]
 props['lamp'] += SL.park_lamps(green, foot, props['tree'], lambda q: pplp.contains(Point(q)) and not len(btree.query(Point(q), 'dwithin', 1)) and not Rp.contains(Point(q)))
 props.update(SL.evening(CITY, green, roadway, clip.intersection(land), btree, props, [q for q in wet if q.contains(Point(202, -165))] if CITY == 'dubai' else ()))
+for l in CFG['landmark']:       # Liberty Island brings its own trees and lamps, between the fort and the promenade
+    if l['model'] != 'libertyisle': continue
+    k = random.Random(4); at_ = (l['at'][0], -l['at'][2]); c, s_ = math.cos(l['yaw']), math.sin(l['yaw']); S_ = [isle.local(p, at_, l['yaw']) for p in isle.shore(CFG, at_)]; hs = [Polygon(q).buffer(3) for q, _ in isle.houses(CFG)]
+    def put_(K, r, a, z, *q):
+        x, n = at_[0]+r*(math.cos(a)*c-math.sin(a)*s_), at_[1]+r*(math.cos(a)*s_+math.sin(a)*c)
+        if not any(o.contains(Point(x, n)) for o in hs): props[K].append((x, z, -n, *q))
+    for i in range(10):
+        a0, a1 = math.tau*i/10+.07, math.tau*(i+1)/10-.07; far_ = max(66, min(isle.radius(S_, a0+(a1-a0)*j/6) for j in range(7))-11)
+        for _ in range(int((far_**2-69**2)*.0016)):
+            a = k.uniform(a0, a1); r = math.sqrt(k.uniform(70**2, max(71, far_)**2)); put_('tree', r, a, .95, k.uniform(0, 6.28), *([k.uniform(.7, 1.1)]*3))
+        put_('lamp', 64.5, math.tau*i/10, .9, k.uniform(0, 6.28), .6, .6, .6); put_('lamp', isle.radius(S_, math.tau*i/10)-4, math.tau*i/10, .9, k.uniform(0, 6.28), .6, .6, .6)
 Rw = shapely.prepared.prep(roadway); blocks = [q for q in polys(ppl.difference(roadway)) if q.area > 250]
 walks = SL.walks(blocks, solid_, foot, lambda p: pplp.contains(Point(p)) and not Rw.contains(Point(p)))
 print({k: len(v) for k, v in props.items()})
@@ -807,7 +847,7 @@ if decks:
                 L = math.hypot(*(b-a)); m = np.array([-(b-a)[1], (b-a)[0]])/max(L, 1e-6)*.036; pts = [a-m, b-m, b+m, a+m]
                 if L > .05: gsink(*((a+b)/2)).poly([(p[0], DECK+.15, -p[1]) for p in pts], [0, 1, 2, 0, 2, 3], (0, 1, 0), [(p[0], p[1], 0, 0) for p in pts], (STEEL, 0, 0, 0), (255, 255, 255, 0))
 # walls down to the water
-if not NYC:
+if True:
     for g in polys(clip.intersection(land)):
         for ring in [g.exterior, *g.interiors]:
             co = np.asarray(ring.coords)
@@ -841,7 +881,3 @@ meta['traffic'] = traffic; meta['trains'] = trains; meta['transit'] = transit; m
 json.dump(meta, open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
 tot = lambda L: (sum(m['pos'][1]//3 for m in L), sum(m['idx'][1]//3 for m in L))
 print('buildings v/t', tot(meta['buildings']), 'ground', tot(meta['ground']), 'far', tot(meta['far']), 'MB', off/1e6)
-e = [r for r in B if NYC and r.get('esb') and r['mn'] == 290]
-if e:
-    c = e[0]['p'].centroid; q = np.asarray(e[0]['p'].minimum_rotated_rectangle.exterior.coords); d = max((q[i+1]-q[i] for i in range(4)), key=lambda v: np.hypot(*v))
-    print('ESB mast centre x,z', round(c.x, 2), round(-c.y, 2), 'long axis angle', round(math.degrees(math.atan2(d[1], d[0])), 2), 'size', [round(float(np.hypot(*(q[i+1]-q[i]))), 1) for i in range(2)], [(r['mn'], r['h'], round(r['p'].area)) for r in B if r.get('esb')])

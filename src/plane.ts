@@ -5,6 +5,7 @@ import { shade, viewDir } from './shading'
 import { planeMap, planeSelf, citySun1 } from './shadows'
 import { motes } from './particles'
 import { WX } from './weather'
+import { glowOn } from './glow'
 import { vnoise, hash12 } from './noise'
 const { Fn, vec2, vec3, float, attribute, varying, positionPrevious, normalize, cross, dFdx, dFdy, positionWorld, select, dot, abs, smoothstep, mix, uniform, fract, fwidth, sin, clamp } = T
 
@@ -62,6 +63,7 @@ export function makePlane() {
     const body = vec3(1, 0.80, 0.56).mul(paper).mul(T.exp(layers.mul(-0.62))).mul(1.0)   // light through the sheets, warmer with each layer
     const lit = shade({ n, ng, sun: citySun1(P.add(ng.mul(0.05))).mul(planeSelf(P.add(ng.mul(0.002)))), albedo: paper, rough: 1, matte: true, trans: body, ao: select(wing, mix(0.72, 1, smoothstep(0, 0.25, s)), 0.8) }).toVar()
     if (WX.night) lit.mulAssign(1.9)      // white paper is the brightest thing in the dusk; the coarse light volume makes it too dim
+    lit.addAssign(glowOn(P, n, paper, body).mul(select(wing, mix(0.8, 1, smoothstep(0, 0.25, s)), 0.85)))      // the lamps it passes, one by one
     if (!cut) return T.vec4(lit, 1)
     const z = T.positionView.z.negate(), behind = float(0.05).div(T.max(motes.depth.sample(motes.window.xy.add(T.screenUV.mul(motes.window.zw))).x, 1e-7)), seen = clamp(behind.sub(z).add(0.018).div(0.012), 0, 1)
     return T.vec4(lit.mul(seen), seen)

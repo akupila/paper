@@ -13,6 +13,8 @@ import { cityMap } from './shadows'
 import { ign, vnoise } from './noise'
 import type { City } from './world'
 import { Pack } from './pack'
+import { LAKE, ledWall } from './event'
+import { fansOf } from './wash'
 const { exp, Fn, vec2, vec3, float, int, attribute, varying, positionPrevious, positionWorld, normalize, cos, sin, mix, select, texture, round, fract, abs, max, min, dot, If, clamp, smoothstep, uniform } = T
 
 /** Which part of a leaf card is solid: a cluster of leaves, or in winter the twigs that carried them. */
@@ -27,7 +29,7 @@ export type Models = Record<string, THREE.BufferGeometry>
 export const landmarkLights: Record<string, number[]> = {}
 export const uWind = uniform(new THREE.Vector3(1, 0, 1))
 const [MATTE, PAINT, GLASS, HEAD, TAIL, METAL, LEAF, CLOTH, SIGN, FLOOD, CARVED] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-type Moving = boolean | 'walk' | 'sway'
+type Moving = boolean | 'walk' | 'sway' | 'spin'
 /** The people of a summer evening: 1.6 MB of their own, fetched when they are out. */
 const EVENING = WX.night && TERRACES
 
@@ -57,6 +59,7 @@ function placement(moving: Moving, foliage: boolean) {
       const way = vec3(attribute('uv', 'vec2'), attribute('mat2', 'vec2').x), at = (t: any) => { const a = t.mul(T.floor(B.w)).mul(0.62832).add(fract(B.w).mul(6.2832)); return g.add(way.mul(sin(a).add(sin(a.mul(0.37).add(fract(B.w).mul(40))).mul(0.35)).mul(0.37).add(0.5))) }
       const w = spin(at(uTime).mul(B.xyz), A.w).add(A.xyz).toVar(); positionPrevious.assign(spin(at(uBefore).mul(B.xyz), A.w).add(A.xyz)); return w
     }
+    if (moving === 'spin') { const at = (t: any) => spin(b.mul(B.xyz), A.w.add(t.mul(B.w).mul(6.2832))).add(A.xyz), w = at(uTime).toVar(); positionPrevious.assign(at(uBefore)); return w }      // fans: the seed is how many turns a second
     const l = spin(b.mul(B.xyz), A.w).toVar()
     if (foliage) {                                              // trunk leans with the wind, leaves flutter
       const k = g.y.mul(g.y).mul(0.0011), ph = A.x.mul(0.31).add(A.z.mul(0.17)), leaf = attribute('mat2', 'vec2').x.sub(LEAF).abs().lessThan(0.5)
@@ -70,7 +73,7 @@ function placement(moving: Moving, foliage: boolean) {
 }
 function material(moving: Moving, foliage: boolean) {
   const m = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide }); m.positionNode = placement(moving, foliage)
-  const B = varying(attribute('iB', 'vec4')), yaw = varying(attribute('iA', 'vec4').w), nl = varying(attribute('nrm3', 'vec3')), tint = varying(attribute('tint', 'vec3')), crowd = moving === 'sway', M = crowd ? vec2(LEAF, 0.85) : varying(attribute('mat2', 'vec2')), dress = crowd ? varying(attribute('mat2', 'vec2').y) : float(0), uvv = crowd ? vec2(0) : varying(attribute('uv', 'vec2')), lp = moving || foliage ? vec3(0) : varying(attribute('position', 'vec3')), bodyCol = moving || !foliage ? varying(attribute('iC', 'vec4')) : vec3(1)
+  const B = varying(attribute('iB', 'vec4')), yaw = varying(moving === 'spin' ? attribute('iA', 'vec4').w.add(uTime.mul(attribute('iB', 'vec4').w).mul(6.2832)) : attribute('iA', 'vec4').w), nl = varying(attribute('nrm3', 'vec3')), tint = varying(attribute('tint', 'vec3')), crowd = moving === 'sway', M = crowd ? vec2(LEAF, 0.85) : varying(attribute('mat2', 'vec2')), dress = crowd ? varying(attribute('mat2', 'vec2').y) : float(0), uvv = crowd ? vec2(0) : varying(attribute('uv', 'vec2')), lp = moving || foliage ? vec3(0) : varying(attribute('position', 'vec3')), bodyCol = moving || !foliage ? varying(attribute('iC', 'vec4')) : vec3(1)
   if (foliage) m.maskNode = Fn(() => round(M.x).notEqual(LEAF).or(leafMask(uvv)))()
   m.colorNode = Fn(() => {
     const code = round(M.x).toVar(), n = normalize(spin(nl.div(max(B.xyz, 0.01)), yaw)).toVar(), col = vec3(0).toVar(), P = positionWorld, seed = B.w
@@ -97,8 +100,8 @@ function material(moving: Moving, foliage: boolean) {
       })
       const alb = select(stone, carved, select(paint, bodyCol.rgb, select(cloth, bodyCol.rgb.mul(tint).mul(1.2), select(metal, tint.mul(0.25), select(code.equal(MATTE), tint.mul(grit), crowd ? mix(tint, bodyCol.rgb.mul(dot(tint, vec3(0.6, 1.4, 0.5)).add(0.35)), dress.mul(select(bodyCol.r.lessThan(0), 0, 0.85))) : tint))))), f0 = select(metal, tint, select(glass, vec3(0.08), vec3(0.04))), gloss = paint.or(glass)
       const along = select(abs(nl.x).greaterThan(abs(nl.z)), lp.z, lp.x), pool = cos(along.mul(6.2832 / 5.6)).mul(0.5).add(0.5), climb = lp.y.mul(0.09).add(0.6)
-      const flood = WX.night && !moving ? mix(vec3(1), vec3(0.45), smoothstep(0.55, 0.85, tint.g)).mul(mix(0.42, 1, smoothstep(0.10, 0.34, tint.g))).mul(mix(vec3(1, 0.56, 0.22), vec3(1, 0.70, 0.40), clamp(lp.y.div(45), 0, 1)).mul(exp(lp.y.mul(-0.05)).mul(mix(1, pool, float(1).div(climb.mul(climb).add(1)))).mul(1.9).add(0.42)).mul(float(1).sub(dirt.mul(0.9))).mul(select(nn.y.greaterThan(0.5), 0.05, nn.y.mul(-0.5).add(0.62))).mul(1.5)) : vec3(0)
-      const em = select(stone, carved.mul(flood), select(code.equal(HEAD), vec3(34, 28, 20).mul(max(dot(nn, V), 0.1)), select(code.equal(TAIL), vec3(3.4, 0.10, 0.05), select(code.equal(SIGN), tint.mul(3.2), vec3(0)))).mul(select(code.equal(SIGN), 1, bodyCol.a))).toVar()
+      const flood = WX.night && !moving ? mix(vec3(1), vec3(0.45), smoothstep(0.55, 0.85, tint.g)).mul(mix(0.42, 1, smoothstep(0.10, 0.34, tint.g))).mul(mix(vec3(1, 0.56, 0.22), vec3(1, 0.70, 0.40), clamp(lp.y.div(45), 0, 1)).mul(exp(lp.y.mul(-0.05)).mul(mix(1, pool, float(1).div(climb.mul(climb).add(1)))).mul(1.9).add(0.42)).mul(float(1).sub(dirt.mul(0.9))).mul(mix(nn.y.mul(-0.5).add(0.62), 0.05, smoothstep(0.15, 0.85, nn.y))).mul(1.5)) : vec3(0)
+      const em = select(stone, carved.mul(flood).mul(select(tint.g.greaterThan(tint.r.mul(1.3)), vec3(0.34, 0.50, 0.95), vec3(1))), select(code.equal(HEAD), vec3(34, 28, 20).mul(max(dot(nn, V), 0.1)), select(code.equal(TAIL), vec3(3.4, 0.10, 0.05), select(code.equal(SIGN), tint.mul(3.2), vec3(0)))).mul(select(code.equal(SIGN), 1, bodyCol.a))).toVar()
       if ((!moving || crowd) && WX.lamps) em.addAssign(alb.mul(vec3(1, 0.60, 0.29)).mul(vec3(...LAMP)).mul(nn.y.mul(0.35).add(0.65)).mul(0.36 * WX.lamps).mul(clamp(bodyCol.a.sub(1), 0, 1)))      // under the lamps of a terrace
       // the same film of rain on everything that faces up: reflective all over, a sharper mirror where it stands deeper
       const white = WX.snow ? snowCover(nn.y, P.xz).mul(moving ? (DEEP ? smoothstep(0.90, 0.97, nn.y).mul(smoothstep(1.2, 1.5, P.y)).mul(0.85) : 0) : 1).mul(select(code.equal(HEAD).or(code.equal(TAIL)).or(code.equal(SIGN)).or(person), 0, 1)).toVar() : float(0)      // parked cars, railings and roof plant are snowed in; traffic has shaken it off, or carries a little on the roof
@@ -108,6 +111,7 @@ function material(moving: Moving, foliage: boolean) {
       if (WX.wet) If(flat.greaterThan(0.02).and(near), () => { const F = float(0.03).add(float(0.97).mul(T.pow(float(1).sub(max(dot(wn, V), 0.02)), 4.5))); col.addAssign(skyRadiance(V.negate().reflect(wn), mix(3.5, 1, deep)).min(12).mul(F).mul(flat).mul(mix(0.7, 1, deep))); col.assign(withMirror(col, wn, deep, V)) })
       If(gloss.and(near), () => { const F = schlick(f0, max(dot(nn, V), 0.02)); col.addAssign(reflectCity(P.add(vec3(0, 0.5, 0)), V.negate().reflect(nn), ign(), float(1)).mul(F).mul(0.85).mul(float(1).sub(white))) })
     }
+    if (LAKE && !moving && !foliage) col.assign(select(bodyCol.r.greaterThan(1.5), ledWall(col, P, n), col))
     return min(col, vec3(500))
   })()
   return m
@@ -125,7 +129,7 @@ export class Batch {
   constructor(src: THREE.BufferGeometry, cap: number, moving: Moving = false, foliage = false, shadow?: THREE.Scene, visible?: THREE.Scene, order = 1) {
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.index = src.index; for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); this.cap = cap
     const mk = (name: string) => { const a = new Float32Array(cap * 4), b = new THREE.InstancedBufferAttribute(a, 4); g.setAttribute(name, b); return a }
-    this.A = mk('iA'); this.B = mk('iB'); this.C = foliage ? new Float32Array(0) : mk('iC'); if (moving && moving !== 'sway') this.P = mk('iP'); g.instanceCount = 0
+    this.A = mk('iA'); this.B = mk('iB'); this.C = foliage ? new Float32Array(0) : mk('iC'); if (moving && moving !== 'sway' && moving !== 'spin') this.P = mk('iP'); g.instanceCount = 0
     this.mesh = new THREE.Mesh(g, matFor(moving, foliage, false)); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; visible?.add(this.mesh)
     if (shadow) { const s = new THREE.Mesh(g, matFor(moving, foliage, true)); s.frustumCulled = false; shadow.add(s); this.caster = s }
   }
@@ -177,6 +181,8 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     tree: { near: ['tree0', 'tree1', 'tree2'], ...(few ? { mid: ['treefar0', 'treefar1', 'treefar2'], far: ['treemin0', 'treemin1', 'treemin2'], split2: 380 } : { far: ['treefar0', 'treefar1', 'treefar2'] }), split: 120, max: 1300, foliage: true, caps: [900, 8000] },
     tank: { near: ['tank'], far: ['tankfar'], split: 200, max: 1800, caps: [400, 1600] }, bulkhead: { near: ['bulkhead'], split: 1800, max: 1800, caps: [6000, 0] },
     hvac: { near: ['hvac'], far: ['box'], split: 130, max: 1000, caps: [1500, 14000] }, vent: { near: ['vent'], split: 260, max: 260, caps: [4000, 0] },
+    unit: { near: ['unit'], far: ['unitlo'], split: 100, max: 1000, caps: [800, 9000] }, cond: { near: ['cond'], far: ['condlo'], split: 90, max: 900, caps: [500, 4000] }, tower: { near: ['tower'], far: ['towerlo'], split: 150, max: 1400, caps: [200, 1000] },
+    blades: { near: ['blades'], split: 190, max: 190, caps: [2000, 0], moving: 'spin' }, blades4: { near: ['blades4'], split: 420, max: 420, caps: [500, 0], moving: 'spin' },
     lamp: { near: ['lamp'], split: 520, max: 520, caps: [5200, 0] }, signal: { near: ['signal'], split: 380, max: 380, caps: [1400, 0] },
     parked: { near: ['sedan', 'suv'], mid: ['sedanlo', 'suvlo'], far: ['sedanfar', 'suvfar'], split: 45, split2: 190, max: 1000, caps: [250, 9000] },
     chimney: { near: ['chimney'], split: 900, max: 900, caps: [9000, 0] },
@@ -191,13 +197,15 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
   }
   if (EVENING) {
     const crowd = (n: string[], max: number, near: number, far: number): Kind => ({ near: n, mid: n.map(m => `${m}mid`), far: n.map(m => `${m}lo`), split: 13, split2: 46, max, caps: [near, far], moving: 'sway' }), of = (n: string, l: number[]) => l.map(i => n + i)
-    kinds.guest = crowd(of('table', [0, 1, 2, 3, 4, 5]), 360, 80, 1500); kinds.sat = crowd(of('table', [3, 4, 5]), 420, 60, 500); kinds.fan = crowd(of('fan', [0, 1, 2, 3, 4, 5]), 900, 120, 2200); kinds.lawn = crowd(of('lawn', [0, 1, 2, 3, 4, 5]), 380, 80, 900)
+    kinds.guest = crowd(of('table', [0, 1, 2, 3, 4, 5]), 360, 80, 1500); kinds.sat = crowd(of('table', [3, 4, 5]), 420, 60, 500); kinds.fan = crowd([...of('fan', [0, 1, 2, 3, 4, 5]), ...(chosen === 'dubai' ? ['gulf0', 'gulf1'] : [])], 900, 120, 2200); kinds.lawn = crowd(of('lawn', [0, 1, 2, 3, 4, 5]), 380, 80, 900)
     kinds.stand = crowd([...of('stand', [0, 1, 2, 3]), ...(chosen === 'dubai' ? ['gulf0', 'gulf1', 'gulf0'] : [])], 460, 80, 1500); kinds.picnic = { near: ['picnic'], split: 260, max: 260, caps: [900, 0] }
   }
   if (DEEP) {
     Object.assign(kinds.parked, { near: ['sedansnow', 'suvsnow'], mid: ['sedanlosnow', 'suvlosnow'] }); kinds.shelter.near = ['sheltersnow']; const w = (s: string) => PEOPLE.map(i => `walk${i}w${s}`); Object.assign(kinds.waiting, { near: w(''), far: w('lo') })
     kinds.bank = { near: [0, 1, 2].map(i => `bank${i}`), far: [0, 1, 2].map(i => `bank${i}lo`), split: 55, max: 520, caps: [350, 6000] }
   }
+  // the blades of every fan, a little below its rim; no two turn at quite the same speed
+  if (city.props.cond) { const big: number[] = [], small: number[] = []; for (const f of fansOf(city)) (f.r > 0.9 ? big : small).push(f.x, f.y - (f.r > 0.9 ? 0.26 : 0.07), f.z, f.seed * 6.28, f.r * 0.96, f.r * 0.96, f.r * 0.96); city.props.blades = new Float32Array(small); city.props.blades4 = new Float32Array(big) }
   const sets = Object.entries(kinds).filter(([k]) => city.props[k]?.length).map(([k, d]) => {
     const src = city.props[k], near = d.near!.map(m => new Batch(models[m], d.caps[0], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k)), far = (d.far ?? []).map(m => new Batch(models[m], d.caps[1], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k === 'tree' ? 'treefar' : m))
     // everything static goes into the baked sun map exactly once, at full detail
@@ -208,7 +216,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     return { src, near, mid, far, d, k, grid }
   })
   const swaps: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh }[] = []      // monuments with a simpler model for the distance
-  for (const l of LANDMARKS) { const m = new Batch(models[l.model], 1, false, false, cityMap.scene, scene, 0); m.push(l.at[0], l.at[1], l.at[2], l.yaw, 1, 1, 1, 0, [1, 1, 1, 1]); m.commit()
+  for (const l of LANDMARKS) { const m = new Batch(models[l.model], 1, false, false, cityMap.scene, scene, 0); m.push(l.at[0], l.at[1], l.at[2], l.yaw, 1, 1, 1, 0, [l.model === 'burj' ? 2 : 1, 1, 1, 1]); m.commit()
     const f = l.far; if (f) { const b = new Batch(models[f], 1, false, false, undefined, scene, 0); b.push(l.at[0], l.at[1], l.at[2], l.yaw, 1, 1, 1, 0, [1, 1, 1, 1]); b.commit(); b.mesh.visible = false; swaps.push({ x: l.at[0], z: l.at[2], near: m.mesh, far: b.mesh }) } }
   { const b = new Batch(models[CITY.balcony], 1, false, false, cityMap.scene, scene, 0); b.push(BALCONY.x, BALCONY.y, BALCONY.z, Math.atan2(-BALCONY_OUT.z, BALCONY_OUT.x), 1, 1, 1, 0, [1, 1, 1, 1]); b.commit() }
   const c = [0, 0, 0, 0], fr = new THREE.Frustum(), pm = new THREE.Matrix4(), wide = new THREE.PerspectiveCamera(), last = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion()
@@ -231,9 +239,10 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
             const o = i * 7, dx = src[o] - p.x, dy = src[o + 1] - p.y, dz = src[o + 2] - p.z, q = dx * dx + dy * dy + dz * dz; if (q > m2) continue
             const b = q < s2 || !far.length ? near[i % nv] : q < s3 ? mid[i % nv] : far[i % nv]
             let seed = h(i)
-            if (d.moving) {      // own clothes or a colour from the list; how fast they move, and how much together
+            if (d.moving === 'spin') { seed = (k === 'blades' ? 4.2 : 2.4) * (0.85 + seed * 0.3) * (i % 2 ? 1 : -1); c[0] = c[1] = c[2] = 1; c[3] = 0 }
+            else if (d.moving) {      // own clothes or a colour from the list; how fast they move, and how much together
               const own = h(i * 5 + 3) < 0.25, w = CLOTHES[Math.floor(h(i * 7 + 2) * CLOTHES.length)], v = i % nv; c[0] = own ? -1 : w[0] * 1.5; c[1] = w[1] * 1.5; c[2] = w[2] * 1.5; c[3] = k === 'guest' || k === 'stand' ? 2 : k === 'fan' ? 0.8 : 1.5
-              seed = k === 'fan' ? (v === 1 || v === 5 ? 20 : v === 0 || v === 3 ? 10 : 9) + seed * 0.45 : k === 'stand' ? 3 + seed : 1 + seed
+              seed = k === 'fan' ? (v === 1 || v === 5 ? 20 : v === 0 || v === 3 ? 10 : v > 5 ? 4 : 9) + seed * 0.45 : k === 'stand' ? 3 + seed : 1 + seed
             } else if (k === 'parked') { const pc = PAINTS[Math.floor(h(i * 3 + 1) * PAINTS.length)]; c[0] = pc[0]; c[1] = pc[1]; c[2] = pc[2]; c[3] = 0.02 }
             else if (k === 'guest' || k === 'waiting') { const w = CLOTHES[Math.floor(h(i * 7 + 2) * CLOTHES.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = k === 'waiting' ? 0.8 : 2 }
             else if (k === 'parasol' || k === 'awning') { const w = AWNINGS[Math.round((src[o + 5] - 1) / 0.004) % AWNINGS.length]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = 2 }      // the height carries the house colour

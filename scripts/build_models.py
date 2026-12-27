@@ -5,59 +5,9 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from blendkit import *
 
 # ------------------------------------------------------------------ cars
-def car(name, st, W, wb, wr, glassTop, sideGlass, pillars, sign=False, rails=False, lo=True):
-    """st: stations front to back = (x, zlow, zbelt, ztop, halfwidth scale, roof halfwidth)"""
-    b = Obj(); secs = []
-    for x, lo, be, to, ws, rw in st:
-        w = W/2*ws; tall = to-be > .12
-        secs.append([(x, 0, lo), (x, w*.86, lo), (x, w*.985, lo+.13), (x, w, lo+(be-lo)*.55), (x, w*.965, be-.03), (x, w*.94, be), (x, w*rw+.035, to-(.055 if tall else .012)), (x, w*rw-.05, to-.008), (x, 0, to+.02)])
-    def mf(i, j):
-        if j < 2: return BLACK
-        if j == 5 and i in sideGlass and i not in pillars: return GLS
-        if j >= 7 and i in glassTop: return GLS
-        return PNT
-    V = b.loft(secs, mf)
-    for end in (V[0], V[-1]):
-        f = b.bm.faces.new(end + []); f.material_index = b.slot(PNT); f.smooth = True
-    cl = b.bm.edges.layers.float.get('crease_edge') or b.bm.edges.layers.float.new('crease_edge')
-    for e in b.bm.edges:
-        ms = {f.material_index for f in e.link_faces}
-        if len(ms) > 1: e[cl] = .85
-    g = bmesh.ops.mirror(b.bm, geom=b.bm.verts[:]+b.bm.edges[:]+b.bm.faces[:], matrix=Matrix(), merge_dist=.0005, axis='Y'); bmesh.ops.remove_doubles(b.bm, verts=b.bm.verts[:], dist=.0005)
-    bmesh.ops.delete(b.bm, geom=[f for f in b.bm.faces if all(abs(v.co.y) < 1e-4 for v in f.verts)], context='FACES_ONLY')
-    bmesh.ops.recalc_face_normals(b.bm, faces=b.bm.faces[:]); me = bpy.data.meshes.new(name+'_b'); b.bm.to_mesh(me); body = bpy.data.objects.new(name+'_b', me); bpy.context.collection.objects.link(body)
-    for m in b.m: me.materials.append(m)
-    if lo:
-        q = Obj()
-        for sx in wb:
-            for sy in (-1, 1): q.cyl((sx, sy*(W/2-.2), wr), (sx, sy*(W/2+.02), wr), wr, wr, RUB, 8)
-        for sy in (-1, 1): q.box((st[0][0]-.12, sy*(W/2-.32), st[1][2]-.10), (.24, .42, .13), HL); q.box((st[-1][0]+.08, sy*(W/2-.27), st[-1][2]-.14), (.2, .42, .15), TL)
-        if sign: q.box((-.25, 0, st[4][3]+.13), (.26, .72, .17), mat((1, .82, .45), .5, SIGN))
-        done(name+'lo', q, 0, [body])
-    md = body.modifiers.new('s', 'SUBSURF'); md.levels = md.render_levels = 2
-    o = Obj(); f, r = st[0], st[-1]; L = f[0]; w = W/2
-    for sx in wb:
-        for sy in (-1, 1):
-            o.cyl((sx, sy*(w-.30), wr), (sx, sy*(w+.004), wr), wr+.075, wr+.075, BLACK, 24); o.cyl((sx, sy*(w-.24), wr), (sx, sy*(w+.018), wr), wr, wr, RUB, 24)
-            o.cyl((sx, sy*(w-.1), wr), (sx, sy*(w+.026), wr), wr*.66, wr*.60, CHR, 20); o.cyl((sx, sy*w, wr), (sx, sy*(w+.034), wr), wr*.18, wr*.16, BLACK, 10)
-            for k in range(5):
-                a = k*math.tau/5; o.box((sx+math.cos(a)*wr*.38, sy*(w+.024), wr+math.sin(a)*wr*.38), (wr*.16, .008, wr*.30), BLACK, Matrix.Rotation(-a+math.pi/2, 4, 'Y'))
-    zb = st[1][2]
-    for sy in (-1, 1):
-        o.box((L-.16, sy*(w-.32), zb-.10), (.20, .42, .11), HL, Matrix.Rotation(sy*-.22, 4, 'Z'), .02); o.box((r[0]+.09, sy*(w-.27), r[2]-.14), (.16, .40, .13), TL, Matrix.Rotation(sy*.16, 4, 'Z'), .02)
-        o.box((st[3][0]-.30, sy*(w+.07), st[3][2]+.09), (.13, .20, .13), PNT, None, .03)
-        o.box(((wb[0]+wb[1])/2+.05, sy*(w-.012), .55*zb+.17), (2.1, .012, .012), BLACK)
-        for dx in (.72, -.22, -1.02): o.box((dx+(wb[0]+wb[1])/2+.2, sy*(w-.022), zb*.66), (.012, .03, .50), BLACK)
-        for dx in (.05, -.86): o.box((dx+(wb[0]+wb[1])/2+.2, sy*(w-.006), zb-.03), (.18, .03, .028), CHR)
-        if rails: o.box((-.5, sy*(w*.66), st[5][3]+.05), (2.0, .04, .04), CHR)
-    o.box((L-.03, 0, zb-.13), (.12, .84, .16), BLACK, None, .02); o.box((L-.03, 0, .36), (.14, 1.25, .16), BLACK, None, .02); o.box((L+.03, 0, zb-.12), (.03, .16, .06), CHR)
-    o.box((r[0]-.02, 0, r[2]-.28), (.05, .52, .15), mat((.75, .52, .10), .5)); o.box((r[0]+.05, 0, .38), (.16, W*.8, .16), BLACK, None, .02)
-    if sign: o.box((-.25, 0, st[4][3]+.13), (.26, .72, .17), mat((1, .82, .45), .5, SIGN), None, .03)
-    done(name, o, 0, [body])
-sed = [(2.40,.38,.60,.62,.78,.7),(2.22,.24,.70,.735,.94,.75),(1.45,.19,.86,.91,1,.78),(.92,.19,.95,1.0,1,.80),(.12,.19,.97,1.40,1,.70),(-.42,.19,.98,1.455,1,.70),(-.50,.19,.98,1.455,1,.70),(-1.18,.19,1.0,1.39,1,.69),(-1.86,.19,1.02,1.09,1,.76),(-2.28,.25,.99,1.03,.95,.76),(-2.42,.42,.90,.93,.84,.72)]
+from cars import car, wheels, sed, suv
 car('sedan', sed, 1.86, (1.45, -1.42), .335, (3, 7), (3, 4, 5, 6, 7), (5,))
 car('taxi', sed, 1.86, (1.45, -1.42), .335, (3, 7), (3, 4, 5, 6, 7), (5,), sign=True)
-suv = [(2.38,.45,.78,.80,.82,.7),(2.24,.30,.92,.95,.96,.76),(1.5,.24,1.05,1.10,1,.80),(1.05,.24,1.10,1.15,1,.82),(.40,.24,1.12,1.70,1,.74),(-.38,.24,1.13,1.76,1,.75),(-.46,.24,1.13,1.76,1,.75),(-1.55,.24,1.14,1.75,1,.74),(-1.64,.24,1.14,1.74,1,.74),(-2.18,.28,1.14,1.62,.98,.72),(-2.42,.44,1.06,1.12,.92,.74)]
 car('suv', suv, 1.95, (1.45, -1.42), .375, (3, 9), (3, 4, 5, 6, 7, 8), (5, 7), rails=True)
 car('suvtaxi', suv, 1.95, (1.45, -1.42), .375, (3, 9), (3, 4, 5, 6, 7, 8), (5, 7), sign=True)
 
@@ -65,9 +15,6 @@ for name, L, w, z1, z2, cx, cl in (('sedanfar', 4.8, 1.84, .95, 1.42, -.3, 2.5),
     q = Obj(); q.box((0, 0, (z1+.22)/2), (L, w, z1-.22), PNT); q.box((cx, 0, (z1+z2)/2-.03), (cl, w*.8, z2-z1-.06), GLS); q.box((cx-.05, 0, z2-.03), (cl*.72, w*.76, .06), PNT)
     for sy in (-1, 1): q.box((L/2, sy*w*.34, z1-.15), (.05, .4, .13), HL); q.box((-L/2, sy*w*.36, z1-.14), (.05, .4, .15), TL)
     done(name, q)
-def wheels(o, xs, w, r):
-    for x in xs:
-        for sy in (-1, 1): o.cyl((x, sy*(w-.34), r), (x, sy*(w+.004), r), r+.07, r+.07, BLACK, 22); o.cyl((x, sy*(w-.3), r), (x, sy*(w+.015), r), r, r, RUB, 22); o.cyl((x, sy*w, r), (x, sy*(w+.024), r), r*.55, r*.4, GALV, 14)
 WHT = mat((.72, .73, .74), .35, METAL); BLU = mat((.02, .07, .22), .35)
 import transit, people; transit.bus('nyc'); people.build()      # other cities bring their own bus
 o = Obj()                                   # delivery box truck

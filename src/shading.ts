@@ -3,7 +3,7 @@ import { sunColor, sunDir } from './env'
 import { citySun, carSun, planeSun } from './shadows'
 import { giSample, giEval } from './gi'
 import { DEEP } from './weather'
-import { EVENT, eventLight } from './event'
+import { EVENT, LAKE, eventLight } from './event'
 const { Fn, vec3, float, dot, max, normalize, clamp, mix, cameraPosition, positionWorld, abs, pow, exp2 } = T
 
 export const viewDir = () => normalize(cameraPosition.sub(positionWorld))
@@ -30,7 +30,7 @@ export function shade(s: Surf) {
   const gi = giSample(p.add(ng.mul(6)))
   const diff = sunColor.mul(max(nl, 0)).mul(sh).div(3.14159).add(giEval(gi, n, 0.667).mul(ao)).toVar()
   if (DEEP) diff.addAssign(festive(p, n))
-  if (EVENT) diff.addAssign(eventLight(p, n))
+  if (EVENT || LAKE) diff.addAssign(eventLight(p, n))
   let col = s.albedo.mul(diff); if (!s.matte) col = col.add(sunColor.mul(sh).mul(max(nl, 0)).mul(ggx(n, v, sunDir, rough, f0)))
   const r = v.negate().reflect(n), nv = clamp(dot(n, v), 0, 1)
   if (!s.matte) col = col.add((s.spec ?? giEval(gi, r, float(1).sub(rough.mul(0.35)) as any)).mul(envBRDF(f0, rough, nv)).mul(ao))

@@ -1,6 +1,6 @@
 # Paper
 
-A paper plane thrown from the Empire State Building, Tokyo Tower, the Eiffel Tower, the Burj Khalifa or a hot-air balloon over Helsinki. three.js + WebGPU, runs in Chrome.
+A paper plane over New York, Tokyo, Paris, Dubai and Helsinki. three.js + WebGPU, runs in Chrome.
 
 Play it at https://akupila.github.io/paper/
 
@@ -50,7 +50,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 
 `LOOK` in `scripts/build_city.py` sets style and colour for well-known buildings that keep their mapped shape. The models are in `scripts/helsinki.py` and `scripts/monuments.py`; `scripts/christmas.py` has Helsinki's Christmas lights, whose glow on walls and snow is computed in `src/shading.ts`.
 
-`scripts/arc.py` holds the Arc de Triomphe with its sculpture, `scripts/helsinki.py` everything in Helsinki (with the station's trains and platform roofs in `scripts/trains.py` and the two ferries in `scripts/ships.py`), `scripts/blendkit.py` the shared tools. The `FLOOD` and `CARVED` materials are weathered stone with evening floodlights, with and without visible courses of blocks. Preview a model without the game:
+`scripts/arc.py` holds the Arc de Triomphe with its sculpture, `scripts/liberty.py` sculpts the Statue of Liberty (its result is kept in `data/raw/liberty.npz`), `scripts/isle.py` lays out her island from the map, `scripts/downtown.py` holds the Brooklyn and Manhattan Bridges, the Oculus, the memorial pools and the spire of One World Trade Center, `scripts/helsinki.py` everything in Helsinki (with the station's trains and platform roofs in `scripts/trains.py` and the two ferries in `scripts/ships.py`), `scripts/blendkit.py` the shared tools. The `FLOOD` and `CARVED` materials are weathered stone with evening floodlights, with and without visible courses of blocks. Preview a model without the game:
 
     $BLENDER --background --python scripts/helsinki.py -- preview out cathedral 30,-120,40:0,0,20:60
 
@@ -67,8 +67,11 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.
 - `scripts/streetlife.py`: tram and metro lines, overhead wires, stops with people waiting, terraces in front of the mapped cafes, and the ways people walk. `src/transit.ts` runs the trams (Helsinki) and the metro (Dubai), `src/people.ts` the walkers, `src/traffic.ts` cars and buses, which pull up at their stops and give way to trams.
 - `scripts/transit.py` and `scripts/people.py`: Blender models of trams, metro, each city's bus, people and cafe furniture. Terraces are out on summer evenings, in Dubai also on winter mornings.
-- Summer evenings: `scripts/crowd.py` poses scanned characters twice each at three levels of detail (1.6 MB, loaded only then), and the game sways between the poses. `scripts/streetlife.py` puts them on terraces, blankets and in audiences. `scripts/events.py` has the concert stage (Senate Square, Champ-de-Mars), the film screen in Bryant Park and the Bon dance at Zojo-ji; `src/show.ts` their moving lights and pictures and the fountains of Dubai, `src/event.ts` the light they throw.
+- Summer evenings: `scripts/crowd.py` poses scanned characters twice each at three levels of detail (1.6 MB, loaded only then), and the game sways between the poses. `scripts/streetlife.py` puts them on terraces, blankets and in audiences. `scripts/events.py` has the concert stage (Champ-de-Mars, Burj Park), the film screen at the Battery and the Bon dance at Zojo-ji; `src/show.ts` their moving lights and pictures, Dubai's fountains and lasers, and the fireworks and glitter of the Eiffel Tower on the fourteenth of July, `src/event.ts` the light they throw and the moving pictures on the Burj Khalifa.
 - `src/flight.ts`: glider dynamics and exact mesh collisions.
+- `src/wash.ts`: air moved by machines. Fans on New York's roofs (`scripts/rooftop.py`) blow turbulent jets, and the helicopter leaves a column of downwash when slow and two tip vortices when fast. The plane feels the air at its centre, wingtips, nose and tail, so it is tipped over and not only lifted.
+- `src/helicopter.ts`, `scripts/cars.py`: New York's helicopter, police cars and ambulances. `src/flares.ts` draws lamps that move.
+- `src/glow.ts`: lamps, sirens, lasers and fireworks near the plane light its paper.
 - `src/plane.ts`: the plane, drawn at full resolution with multisampling on top of the upscaled city.
 - `src/upscale.ts`: temporal upscaler. The city is drawn at 60 % of the output resolution with a shifting sub-pixel offset, and the detail is gathered over many frames.
 - `src/post.ts`: mist, ambient occlusion, bloom, lens effects, motion blur, sharpening and grade.

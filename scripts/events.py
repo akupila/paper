@@ -1,4 +1,4 @@
-"""What is on in the summer evening: a concert stage (Senate Square, Champ-de-Mars), the film screen in Bryant Park, the Bon dance at Zojo-ji. Called from build_landmarks.py through monuments.py.
+"""What is on in the summer evening: a concert stage (Champ-de-Mars, Burj Park), the film screen on the lawn of the Battery, the Bon dance at Zojo-ji. Called from build_landmarks.py through monuments.py.
 The front is -y. Who comes to watch is placed by scripts/streetlife.py, the moving lights are in src/show.ts."""
 from helsinki import *
 from blendkit import LIGHTS
@@ -90,4 +90,4 @@ def matsuri():
                 for u in (-.8, .8): bulb(o, (u, -.8, 2.2), .06); 
                 halo('matsuri', o.M @ Vector((0, -1.0, 2.15)))
     o.finish('matsuri')
-HELSINKI = PARIS = [stage]; NYC = [film]; TOKYO = [matsuri]
+DUBAI = PARIS = [stage]; NYC = [film]; TOKYO = [matsuri]

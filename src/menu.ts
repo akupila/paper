@@ -12,9 +12,9 @@ export function showMenu() {
     frame = document.createElement('iframe'); frame.src = `?${q}`; frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;background:#000;z-index:10'; const f = frame; f.onload = () => f.contentWindow?.focus(); document.body.append(f); f.focus()
   }
   const panels = CITIES.map((id, i) => {
-    const b = document.createElement('button'), n = document.createElement('span'), f = document.createElement('small'); n.textContent = cityOf(id).name; f.textContent = cityOf(id).from.replace(/^the /, '')
+    const b = document.createElement('button'), n = document.createElement('span'); n.textContent = cityOf(id).name
     for (const w of WEATHERS) { const i = new Image(); i.alt = ''; i.dataset.sky = w; b.append(i) }
-    b.append(n, f); b.onclick = () => go(id); b.onpointerenter = () => mark(i); b.onfocus = () => mark(i); root.append(b); return b
+    b.append(n); b.onclick = () => go(id); b.onpointerenter = () => mark(i); b.onfocus = () => mark(i); root.append(b); return b
   })
   /** Pictures are fetched when their weather is first chosen, in the size this screen needs. The old ones stay until the new ones are ready. */
   const size = innerHeight * devicePixelRatio > 2100 ? '' : '-s', fetchSky = (w: WeatherId) => Promise.allSettled([...root.querySelectorAll<HTMLImageElement>(`img[data-sky=${w}]`)].map((i, k) => { if (!i.getAttribute('src')) i.src = `${import.meta.env.BASE_URL}menu/${CITIES[k]}-${w}${size}.avif`; return i.decode() }))

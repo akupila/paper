@@ -196,131 +196,86 @@ def palace():
 HELSINKI = [stockmann, svenska, ateneum, kiasma, palace]
 
 # ---------------------------------------------------------------- New York
-def chrysler():
-    """The Chrysler Building above its 60th floor: the last brick storeys, steel eagles, seven tiers of radiating arches and the needle. Origin: middle of the shaft; its sides along x and y."""
-    o = K(); BW = mat((.62, .61, .58), .75, FLOOD); ST = mat((.66, .66, .65), .30, METAL); DG = mat((.15, .15, .16), .6); TRI = mat((.62, .56, .42), .4, SIGN); h = 11.0
-    o.block(-h, h, -h+3, h-3, 196, 213, BW); o.block(-h+3, h-3, -h, h, 196, 213, BW); o.block(-h+1, h-1, -h+1, h-1, 196, 216, BW)
+def liberty():
+    """The Statue of Liberty (scripts/liberty.py) with her crown and torch, on Richard Morris Hunt's pedestal inside the star of Fort Wood. Three models: the figure, a simple one for the distance, and the island. The front looks to -y."""
+    d = np.load(os.path.join(ROOT, 'data', 'raw', 'liberty.npz')); CU = mat((.225, .385, .315), .62, CARVED); CD = mat((.17, .30, .245), .6, CARVED); GO = mat((1.0, .62, .20), .3, SIGN); PN = mat((.55, .34, .13), .4, SIGN)
+    def trimmings(o, far):
+        h = Vector(d['head']); r = lambda a: Vector((math.sin(a), -math.cos(a)*.42, math.cos(a)*.91)); c = h+Vector((0, .30, .10)); n = Vector((0, -.91, -.42)); N = 10 if far else 40; A = [math.radians(-97+194*i/N) for i in range(N+1)]
+        for a, b in zip(A, A[1:]):       # the diadem, with its windows
+            for u, w, z0, z1, m in ((1.95, 2.62, -1.1, .42, CU), (2.56, 2.76, .22, .48, CU), (2.56, 2.76, -.58, -.40, CU)):
+                q = [c+r(a)*u+n*z0, c+r(b)*u+n*z0, c+r(b)*u+n*z1, c+r(a)*u+n*z1]; t = [c+r(a)*w+n*z0, c+r(b)*w+n*z0, c+r(b)*w+n*z1, c+r(a)*w+n*z1]
+                for f in ((q[3], q[2], t[2], t[3]), (t[0], t[1], q[1], q[0]), (t[3], t[2], t[1], t[0])): o.poly(f, m)
+        if not far:
+            for i in range(25): a = math.radians(-78+156*i/24); e = r(a); s_ = Vector((math.cos(a), math.sin(a)*.42, -math.sin(a)*.91))*.085; p = c+e*2.635; o.poly([p-s_+n*-.28, p+s_+n*-.28, p+s_+n*.10, p-s_+n*.10], PN)
+        for i in range(7):       # one ray for each sea and continent
+            a = math.radians(-78+26*i); e = r(a); s_ = e.cross(n).normalized(); L = 2.9 if i % 6 else 2.6; b = c+e*2.45; tip = c+e*(2.6+L); q = [b+s_*.30, b+n*.24, b-s_*.30, b-n*.24]
+            for j in range(4): o.poly([q[j], q[(j+1) % 4], tip], CU)
+        g = Vector(d['grip']); ax = Vector((.03, -.07, 1)).normalized(); M = o.M; n_ = 8 if far else 20
+        o.M = M @ Matrix.Translation(g) @ Vector((0, 0, 1)).rotation_difference(ax).to_matrix().to_4x4()
+        o.rev([(.02, -1.3), (.42, -1.28), (.42, -1.1), (.52, 0), (.60, 1.1), (.50, 1.35), (.72, 1.7), (.62, 2.0), (.95, 2.5), (1.55, 2.95), (1.72, 3.05), (1.72, 3.22), (.8, 3.22)], CU, n_)
+        if not far:
+            for i in range(24): a = tau*i/24; o.tube((1.62*math.cos(a), 1.62*math.sin(a), 3.2), (1.62*math.cos(a), 1.62*math.sin(a), 4.05), .035, .035, CD, 4, False)
+        o.rev([(1.58, 4.0), (1.68, 4.0), (1.68, 4.12), (1.58, 4.12), (1.58, 4.0)], CU, n_); o.rev([(.78, 3.2), (.74, 4.0), (.95, 4.3), (1.02, 4.5), (.7, 4.55)], CU, n_)
+        k = 6 if far else 14; pr = [(.72, 4.5), (1.02, 5.1), (1.08, 5.7), (.92, 6.4), (.62, 7.1), (.30, 7.7), (.05, 8.25)]; V_ = [[o.v((R_*(1+.17*math.sin(a*3+z*2.1))*math.cos(a+z*.35)+.10*math.sin(z*1.7), R_*(1+.17*math.sin(a*3+z*2.1))*math.sin(a+z*.35), z)) for a in (tau*i/k for i in range(k))] for R_, z in pr]
+        for p, q in zip(V_, V_[1:]):
+            for i in range(k): f = o.bm.faces.new((p[i], p[(i+1) % k], q[(i+1) % k], q[i])); f.material_index = o.slot(GO); f.smooth = True
+        w = o.M @ Vector((0, 0, 6)); o.M = M
+        if not far: LIGHTS.setdefault('liberty', []).extend((round(w.x, 2), round(w.z, 2), round(-w.y, 2)))
+    for name, key in (('liberty', 'near'), ('libertyfar', 'far')):
+        o = K(); dirt = o.bm.verts.layers.float['dirt']; V = [o.bm.verts.new(p) for p in d[key+'_p'].tolist()]; k = o.slot(CU)
+        clear = float(np.percentile(d[key+'_o'], 40))
+        for v, x in zip(V, d[key+'_o'].tolist()): v[dirt] = min(1, max(0, x-clear)*1.3)
+        for t in d[key+'_i'].tolist():
+            try: f = o.bm.faces.new([V[i] for i in t]); f.material_index = k; f.smooth = True
+            except ValueError: pass
+        trimmings(o, key == 'far'); o.finish(name)
+    # ---- the island: sea wall, lawns, paths; the star-shaped fort; foundation and pedestal. Its top is 47 m up, the feet of the statue
+    GR = mat((.40, .37, .33), .85, FLOOD); GL = mat((.46, .43, .385), .82, CARVED); LAWN = mat((.085, .125, .035), .95); PATH = mat((.36, .34, .31), .9); SEA = mat((.24, .225, .205), .9); DK = mat((.05, .05, .052), .7); o = K(); r_ = random.Random(3)
+    import isle; cfg = json.load(open(ROOT+'/cities.json'))['nyc']; L = next(l for l in cfg['landmark'] if l['model'] == 'libertyisle'); at_ = (L['at'][0], -L['at'][2]); here = lambda p: isle.local(p, at_, L['yaw'])
+    shore = [here(p) for p in isle.shore(cfg, at_)]
+    o.prism(shore, -3.2, .9, SEA, PATH); o.mould(shore, [(-.9, .9), (-.9, 1.5), (0, 1.5), (0, .9)], SEA); star = []
+    for i in range(22): a = tau*i/22-math.pi/2+math.pi/11; R0 = 57 if i % 2 else 41.5; star.append((R0*math.cos(a), R0*math.sin(a)))
+    def lawn(P, z=1.0): o.prism(P, .8, z, LAWN)
+    reach = lambda a: isle.radius(shore, a)
+    for i in range(10):       # lawns between the ring around the fort and the promenade along the water, cut by paths
+        a0, a1 = tau*i/10+.04, tau*(i+1)/10-.04; n = 9; A = [a0+(a1-a0)*j/n for j in range(n+1)]; far_ = lambda a: max(66, reach(a)-9); cuts = [66]+[r for r in (112, 160) if r < min(far_(a) for a in A)-14]
+        for r0, r1 in zip(cuts, cuts[1:]+[None]):
+            lawn([(math.cos(a)*(far_(a) if r1 is None else r1-4), math.sin(a)*(far_(a) if r1 is None else r1-4)) for a in A]+[(math.cos(a)*r0, math.sin(a)*r0) for a in A[::-1]])
+    HW = mat((.44, .42, .38), .8); HR = mat((.20, .20, .20), .85)
+    for q_, h_ in isle.houses(cfg):
+        q_ = clean(ccw([here(p) for p in q_]))
+        if len(q_) > 2: o.prism(q_, .8, h_+.9, HW, HR); o.mould(q_, [(0, h_+.5), (.35, h_+.6), (.35, h_+1.1), (0, h_+1.15)], HR)
+    o.prism(star, .5, 9.6, GR, LAWN); o.mould(star, [(0, 8.4), (.45, 8.5), (.45, 9.2), (.2, 9.3), (.2, 10.5), (-.9, 10.5), (-.9, 9.4)], GR)
+    o.block(-4, 4, -52, -30, .5, 9.7, GR); o.block(-2.6, 2.6, -52.15, -51.9, .9, 6.2, DK)
+    q = lambda w: rect(-w, w, -w, w)
+    for i in range(5): o.prism(q(25-i*1.6), 9.4+i*.75, 10.2+i*.75, GL)       # steps up to the terrace
+    o.prism(q(16.6), 12, 19.6, GL); o.mould(q(16.6), [(0, 18.3), (.7, 18.6), (.7, 19.4), (0, 19.8)], GL)
+    # the pedestal tapers from 18.9 to 12.2 m: rusticated foot, shields, an open loggia on each side, cornice and balcony
+    lv = [(9.45, 19.6), (9.2, 25.2), (8.1, 25.6), (7.55, 40.2)]
+    for (w0, z0), (w1, z1) in zip(lv, lv[1:]):
+        for i in range(4): a, b = q(1)[i], q(1)[(i+1) % 4]; o.poly([(a[0]*w0, a[1]*w0, z0), (b[0]*w0, b[1]*w0, z0), (b[0]*w1, b[1]*w1, z1), (a[0]*w1, a[1]*w1, z1)], GL if z0 > 25.4 else GR)
+    o.mould(q(9.2), [(0, 24.6), (.55, 24.8), (.55, 25.5), (-1.1, 25.75)], GL); o.mould(q(8.0), [(0, 27.9), (.4, 28.1), (.4, 28.6), (0, 28.8)], GL)
     for k in range(4):
-        with o.at(a=k*math.pi/2):
-            for i in range(5):
-                x = -5.2+i*2.6; o.block(x-.85, x+.85, -h-.06, -h+.1, 199, 219, DG)
-                for f in range(6): face(o, Vector((x-.8, -h)), Vector((x+.8, -h)), [(0, 199.6+f*3.3), (1.6, 199.6+f*3.3), (1.6, 201.8+f*3.3), (0, 201.8+f*3.3)], .10, GLOW if o.R.random() < .4 else PANE)
-            for s in (-1, 1):       # eagles leaning out from the corners
-                with o.at(s*(h-1.2), -h+3.2, 204.5): o.loft([[o.M @ Vector(p) for p in ((-.9, 0, -1), (.9, 0, -1), (.9, 0, 1), (-.9, 0, 1), (-.9, 0, -1))], [o.M @ Vector(p) for p in ((-.7, -3.2, .3), (.7, -3.2, .3), (.7, -3.2, 1.7), (-.7, -3.2, 1.7), (-.7, -3.2, .3))], [o.M @ Vector(p) for p in ((-.12, -4.8, .5), (.12, -4.8, .5), (.12, -4.8, .9), (-.12, -4.8, .9), (-.12, -4.8, .5))]], lambda i, j: ST, False)
-    tiers = [(10.9, 212, 24.0), (9.6, 222, 21.5), (8.3, 231.5, 19.0), (7.0, 240.5, 16.5), (5.7, 249, 14.5), (4.5, 257, 12.5), (3.3, 264.5, 11.0)]
-    for n, (r, z, H) in enumerate(tiers):
-        arch = lambda t, f=1.0: (r*f*.97*math.cos(t)*(1 if True else 0), z+H*f*max(0, math.sin(t))**.92); N = 18; A = [arch(math.pi*i/N) for i in range(N+1)]; y = r
-        for k in range(4):
-            with o.at(a=k*math.pi/2):
-                o.poly([(x, -y, q) for x, q in A], ST); up = [Vector((x, -y, q)) for x, q in A]; back = [Vector((x*.25, -y*.05, z+(q-z)*1.0)) for x, q in A]
-                for i in range(N): o.poly([up[i], up[i+1], back[i+1], back[i]], ST, True)
-                for i in range(N): a, b = A[i], A[i+1]; f = .93; c = lambda p: (p[0]*f, z+(p[1]-z)*f); o.poly([(a[0], -y-.22, a[1]), (b[0], -y-.22, b[1]), (*[(c(b))[0]], -y-.22, c(b)[1]), (c(a)[0], -y-.22, c(a)[1])], ST); o.poly([(a[0], -y, a[1]), (b[0], -y, b[1]), (b[0], -y-.22, b[1]), (a[0], -y-.22, a[1])], ST)
-                m = 9 if n < 2 else 7 if n < 5 else 5
-                for i in range(m):       # triangular windows, standing around the arch like rays
-                    t = math.pi*(i+.8)/(m+.6); dt = math.pi/(m+.6)*.36; f0, f1 = .62, .88; p, q, s = arch(t-dt, f0), arch(t+dt, f0), arch(t, f1); o.poly([(p[0], -y-.10, p[1]), (q[0], -y-.10, q[1]), (s[0], -y-.10, s[1])], TRI)
-                    for u, v in ((p, s), (s, q)): o.tube((u[0], -y-.1, u[1]), (v[0], -y-.1, v[1]), .10, .10, ST, 3)
-    P = [(3.0, 266), (2.2, 274), (1.45, 281), (.85, 290), (.42, 301), (.18, 312), (.05, 319)]
-    for (r0, z0), (r1, z1) in zip(P, P[1:]):
-        for k in range(8): a, b = tau*k/8, tau*(k+1)/8; q = [1.0, .72]; f0, f1 = q[k % 2], q[(k+1) % 2]; o.poly([(r0*f0*math.cos(a), r0*f0*math.sin(a), z0), (r0*f1*math.cos(b), r0*f1*math.sin(b), z0), (r1*f1*math.cos(b), r1*f1*math.sin(b), z1), (r1*f0*math.cos(a), r1*f0*math.sin(a), z1)], ST)
-    o.finish('chrysler')
-
-def grandcentral():
-    """Grand Central Terminal: three great arched windows between paired columns, the clock with Mercury above, the terminal's copper roofs behind. Origin: middle of the front, which looks to -y (down Park Avenue)."""
-    o = K(); LS = mat((.47, .43, .36), .82, FLOOD); LT = mat((.56, .52, .44), .82, CARVED); CU = mat((.24, .36, .31), .6); w, d = 60, 103
-    o.block(-w, w, 6, d, -.3, 23, LS, DARK); o.mould(rect(-w, w, 6, d), [(0, 20.6), (.5, 21), (1.0, 21.8), (1.0, 22.4), (0, 22.8)], LT); o.windows(rect(-w, w, 6, d), [(1, 2.4, 4.2, False), (8, 1.8, 3.4, False), (14, 1.8, 3.4, False)], 5.2, LT, skip=(0,), d=.2); [o.win((-w, 6), (w, 6), w+s*(38+i*8), z, 1.8, 3.4, False, LT) for s in (-1, 1) for i in range(3) for z in (8, 14)]
-    o.block(-33, 33, 0, 60, -.3, 30, LS, DARK); fr = ((-33, 0), (33, 0)); o.block(-34, 34, -2.6, .1, -.3, 6.6, LS, STEP)
-    for x in (-19, 0, 19):
-        o.win(*fr, 33+x, 7.6, 9.0, 16.4, True, LT, GLOW, .9, .5, 7); o.block(x-1, x+1, -.9, 0, 24.2, 26.0, LT)
-    for x in (-28.4, -9.5, 9.5, 28.4):
-        for s in (-1.75, 1.75): o.column(x+s, -1.35, 6.6, 25.0, .95, LT, 16)
-        o.win(*fr, 33+x, 8.4, 1.5, 5.4, False, LT, None, .3, .2) if abs(x) < 20 else None
-        o.block(x-3.1, x+3.1, -2.5, 0, 25.0, 26.2, LT)
-    o.mould([(33, 20), (-33, 20), (-33, 0), (33, 0)][::-1][:4], [(0, 25), (.6, 25.3), (.6, 26.2), (1.5, 27.2), (1.7, 28), (0, 28.2)], LT, False); o.mould([(-33, 30), (-33, 0), (33, 0), (33, 30)], [(0, 25), (.6, 25.3), (.6, 26.2), (1.7, 27.2), (1.9, 28), (0, 28.3)], LT, False); o.block(-31, 31, -.6, 1.4, 28, 32.2, LS)
-    letters(o, 'GRAND CENTRAL TERMINAL', 1.7, on_wall(Vector((-33, 0)), Vector((33, 0)), 33, 29.2, .75), DARK, .06)
-    CK = mat((.92, .74, .34), .5, SIGN); o.block(-6.4, 6.4, -1.4, 1.6, 32.2, 34.4, LT); o.rev([(2.6, -.35), (2.6, .35), (0, .36)], LT, 24); o.poly([(2.0*math.cos(tau*i/24), -2.05, 36.2+2.0*math.sin(tau*i/24)) for i in range(24)], CK); [o.tube((2.25*math.cos(tau*i/20), -1.9, 36.2+2.25*math.sin(tau*i/20)), (2.25*math.cos(tau*(i+1)/20), -1.9, 36.2+2.25*math.sin(tau*(i+1)/20)), .34, .34, LT, 6) for i in range(20)]
-    o.tube((0, -2.1, 36.2), (.7, -2.1, 37.0), .1, .1, BLACK, 4); o.tube((0, -2.1, 36.2), (-.3, -2.1, 37.7), .08, .08, BLACK, 4)
-    for x, z, h in ((0, 38.4, 8.6), (-5.6, 34.4, 5.0), (5.6, 34.4, 5.0), (-3.4, 36.6, 3.0), (3.4, 36.6, 3.0)): figure_(o, x, -.2, z, h, LT)
-    o.poly([(-.3, -.2, 43), (-4.6, .2, 45.6), (-1, .2, 41.4)], LT); o.poly([(.3, -.2, 43), (4.6, .2, 45.6), (1, .2, 41.4)], LT); o.tube((.4, -.4, 44), (1.9, -.9, 47), .22, .14, LT, 6)
-    for x, s in ((-13, 1), (13, -1)): o.block(x-7, x+7, -.6, 1.4, 32.2, 33.0, LT)
-    o.block(-21, 21, 14, 98, 23, 33.5, LS, CU); o.gable(-21, 21, 14, 98, 33.5, 40.5, CU, LS, .8); [o.win(p, q, 6+i*12, 24.6, 6.2, 7.6, True, LT, None, .4, .3, 3) for p, q in (((21, 14), (21, 98)), ((-21, 98), (-21, 14))) for i in range(7)]
-    o.finish('grandcentral')
-
-def patrick():
-    """St Patrick's Cathedral: white marble Gothic, twin spires of 100 m on Fifth Avenue. Origin: middle of the front; the nave runs along +x."""
-    o = K(); MB = mat((.70, .69, .655), .78, CARVED); SL = mat((.13, .145, .155), .6); L = 94
-    def pinnacle(x, y, z, h, r=.55): o.block(x-r, x+r, y-r, y+r, z, z+h*.45, MB); o.rev([(r*1.5, z+h*.45), (r*.95, z+h*.5), (.04, z+h)], MB, 4, (x, y), math.pi/4, math.pi/4+tau)
-    o.block(2, L-15, -15.5, 15.5, -.3, 13.5, MB, SL); o.block(2, L-10, -8.2, 8.2, 0, 26, MB); o.at(a=0); o.stack.pop()
-    with o.at(a=-math.pi/2): o.gable(-8.2, 8.2, 1, L-10, 26, 37.5, SL, MB, .3)
-    o.block(47, 63, -23, 23, -.3, 26, MB); o.gable(47, 63, -23, 23, 26, 37.5, SL, MB, .3); [o.win(a, b, 8, 7, 7.0, 17, True, MB, GLOW, .5, .3, 5) for a, b in (((47, -23), (63, -23)), ((63, 23), (47, 23)))]
-    o.prism([(L-10+8.2*math.cos(t), 8.2*math.sin(t)) for t in (-math.pi/2+math.pi*i/6 for i in range(7))], 0, 26, MB); o.rev([(8.6, 26), (0, 37.5)], SL, 6, (L-10, 0), -math.pi/2, math.pi/2); o.prism([(L-15+14*math.cos(t), 14*math.sin(t)) for t in (-math.pi/2+math.pi*i/8 for i in range(9))], 0, 12.5, MB, SL)
-    for s in (-1, 1):
-        for i in range(12):
-            x = 13+i*6.1
-            if 46 < x < 64: continue
-            a, b = ((0, -15.5), (L, -15.5)) if s < 0 else ((L, 15.5), (0, 15.5)); c, e = ((0, -8.2), (L, -8.2)) if s < 0 else ((L, 8.2), (0, 8.2)); u = x+3.05 if s < 0 else L-x-3.05
-            if x+3 < L-16 and not 44 < x+3 < 66: o.win(a, b, u, 3.6, 3.0, 8.2, True, MB, None, .35, .25, 2); o.win(c, e, u, 15.5, 2.9, 9.0, True, MB, GLOW, .35, .25, 2)
-            o.block(x-.55, x+.55, min(s*15.3, s*17.2), max(s*15.3, s*17.2), 0, 14.5, MB); pinnacle(x, s*16.3, 14.5, 9.5); o.tube((x, s*16.3, 16), (x, s*8.2, 23.5), .32, .32, MB, 4); pinnacle(x, s*8.4, 26, 6, .4)
-        for q in (47, 63): pinnacle(q, s*23, 0, 40, 1.3)
-    o.block(0, 6, -9, 9, 0, 27, MB); o.poly([(-.4, -8.6, 27), (-.4, 8.6, 27), (-.4, 0, 39.5)], MB); o.poly([(-.4, -8.6, 27), (-.4, 0, 39.5), (6, 0, 39.5), (6, -8.6, 27)], MB); o.poly([(-.4, 8.6, 27), (-.4, 0, 39.5), (6, 0, 39.5), (6, 8.6, 27)], MB)
-    a, b = (0, 9), (0, -9); o.win(a, b, 9, 0, 5.2, 10.5, True, MB, OAK, 1.3, .8); o.poly([(3.9*0-.7, 4.2*math.cos(tau*i/24), 20.5+4.2*math.sin(tau*i/24)) for i in range(24)], GLOW); [o.tube((-.8, 0, 20.5), (-.8, 4.2*math.cos(tau*i/12), 20.5+4.2*math.sin(tau*i/12)), .13, .13, MB, 3) for i in range(12)]; [o.tube((-.8, q*math.cos(tau*i/20), 20.5+q*math.sin(tau*i/20)), (-.8, q*math.cos(tau*(i+1)/20), 20.5+q*math.sin(tau*(i+1)/20)), t, t, MB, 4) for q, t in ((4.3, .4), (2.1, .15)) for i in range(20)]
-    for s in (-1, 1):
-        with o.at(4.6, s*15):
-            R = rect(-4.8, 4.8, -4.8, 4.8); o.prism(R, -.3, 48, MB); [o.mould(R, [(0, z), (.4, z+.15), (.4, z+.6), (0, z+.9)], MB) for z in (12, 26, 41, 47.4)]; o.windows(R, [(14, 2.6, 9.5, True), (28.5, 2.8, 11, True)], 8, MB, d=.3, bars=1); o.win((-4.8, 4.8), (-4.8, -4.8), 4.8, 0, 3.2, 7.4, True, MB, OAK, .9, .6)
-            for x in (-4.6, 4.6):
-                for y in (-4.6, 4.6): o.block(x-.9, x+.9, y-.9, y+.9, 0, 46, MB); pinnacle(x, y, 46, 15, .85)
-            for k in range(4):
-                with o.at(a=k*math.pi/2): o.poly([(-2.6, -4.9, 48), (2.6, -4.9, 48), (0, -4.9, 56)], MB)
-            A = ngon(4.4, 8, math.pi/8); o.prism(A, 48, 58, MB); o.windows(A, [(49.5, 1.7, 7, True)], 3.2, MB, d=.2)
-            for i in range(8): o.poly([(*A[i], 58), (*A[(i+1) % 8], 58), (0, 0, 99)], MB); [o.tube((A[i][0]*(1-q), A[i][1]*(1-q), 58+41*q), (A[i][0]*(1-q)*1.16+.01, A[i][1]*(1-q)*1.16, 59+41*q), .16, .05, MB, 3) for q in (.1, .25, .4, .55, .7)]; pinnacle(A[i][0]*1.05, A[i][1]*1.05, 56, 7, .3)
-            o.cross(0, 0, 98.4, 2.6, MB, math.pi/2)
-    o.finish('patrick')
-
-def flatiron():
-    """The Flatiron Building: limestone and terracotta in three zones, with a heavy cornice. Map axes."""
-    o = K(); C = (-339, -825); LS = mat((.56, .50, .41), .82, FLOOD); TC = mat((.62, .57, .47), .82, CARVED); P = clean(outline('nyc', 264768896, C), .8); H = 86; o.prism(P, -.3, H-3, LS, DARK)
-    for z in (4.6, 8.4, 16.4, 20.0, 66.8, 70.2): o.mould(P, [(0, z), (.45, z+.15), (.45, z+.55), (0, z+.75)], TC)
-    for i in range(12): z = 8.9+i*.62; o.mould(P, [(0, z), (.09, z+.03), (.09, z+.5), (0, z+.53)], TC)
-    o.mould(P, [(0, 79), (.4, 79.4), (.4, 80.4), (1.2, 81.4), (2.0, 82.6), (2.1, 83.8), (1.5, 84.4), (0, 84.5)], TC); o.mould(P, [(-.2, 84.4), (-.2, 86), (-.6, 86), (-.6, 84.4)], TC); BK = mat((.045, .05, .055), .15, GLASS)
-    grid(o, P, 1.0, 1, 4, 3.6, 2.7, 3.2, panes=(SHOP, BK), lit=.3); grid(o, P, 5.8, 1, 3.6, 3.6, 1.6, 2.2); grid(o, P, 9.4, 2, 3.7, 3.6, 1.6, 2.3); grid(o, P, 21.0, 12, 3.75, 2.2, 1.15, 2.2, panes=(PANE, BK), lit=.3); grid(o, P, 71.4, 2, 3.7, 2.2, 1.3, 2.7)
-    for a, b in sides(P):
-        L = (b-a).length
-        if L < 20: continue
-        for f in (.2, .5, .8):       # shallow bays ripple down the long sides
-            slab(o, a, b, L*f-2.6, L*f+2.6, 24, 65, .8, LS)
-            for z in range(11): e = (b-a).normalized(); n = Vector((e.y, -e.x))*.8; [face(o, a+n, b+n, [(L*f+q-.6, 24.8+z*3.75), (L*f+q+.6, 24.8+z*3.75), (L*f+q+.6, 27+z*3.75), (L*f+q-.6, 27+z*3.75)], .04, GLOW if o.R.random() < .3 else PANE) for q in (-1.4, 1.4)]
-    o.finish('flatiron')
-
-def nypl():
-    """The New York Public Library: white marble, three arches between paired columns, stairs and lions. Origin: middle of the front, which looks to -y (Fifth Avenue)."""
-    o = K(); MB = mat((.68, .665, .625), .78, CARVED); RF = mat((.32, .35, .34), .6); w, d = 56, 79; Z = 3.4
-    for x0, x1, y0, y1, h in ((-w, w, 4, 22, 21), (-w, -w+18, 22, d-22, 21), (w-18, w, 22, d-22, 21), (-w, w, d-22, d, 27), (-12, 12, 22, d-22, 27)): o.block(x0, x1, y0, y1, -.3, h, MB, RF); o.hip(x0+.5, x1-.5, y0+.5, y1-.5, h, h+4, RF)
-    P = rect(-w, w, 4, d); o.mould(P, [(0, 19.4), (.4, 19.7), (1.0, 20.6), (1.0, 21.2), (0, 21.5)], MB); o.mould(P, [(0, 21), (0, 22.4), (-.6, 22.4)], MB); o.mould(P, [(0, 3.0), (.4, 3.1), (.4, 3.5), (0, 3.7)], MB)
-    o.windows(P, [(5.0, 2.4, 5.6, True), (13.2, 1.7, 3.4, False)], 5.0, MB, skip=(0,), d=.25, bars=1); fr = ((-w, 4), (w, 4))
-    for s in (-1, 1):
-        for i in range(6): x = s*(21.5+i*5.2); o.win(*fr, w+x, 5.0, 2.5, 5.8, True, MB, None, .35, .25, 1); o.win(*fr, w+x, 13.2, 1.7, 3.4, False, MB, None, .25, .2, 1); o.column(x+s*2.6, 3.3, Z, 18.6, .55, MB, 10, False) if i < 5 else None
-        o.block(min(s*48, s*w), max(s*48, s*w), 2.6, 5, -.3, 21, MB); pediment(o, min(s*48, s*w)-.3, max(s*48, s*w)+.3, 2.6, 10, 21.4, 2.8, MB, RF)
-    o.block(-18.5, 18.5, 0, 6, -.3, Z, MB, STEP); [o.block(x0, x1, 0, 6, Z, 20.2, MB) for x0, x1 in ((-18.5, -13.6), (13.6, 18.5))]; o.block(-18.5, 18.5, 3.6, 8, Z, 21, MB)
-    for x in (-8.6, 0, 8.6): o.win((-18.5, 3.6), (18.5, 3.6), 18.5+x, Z, 5.0, 11.6, True, MB, GLOW, .7, .5, 2)
-    for x in (-12.6, -4.3, 4.3, 12.6): [o.column(x+q, .9, Z, 17.4, .72, MB, 16) for q in (-1.0, 1.0)]
-    o.block(-19, 19, -.4, 6, 17.4, 20.0, MB); o.mould([(-19, 6), (-19, -.4), (19, -.4), (19, 6)], [(0, 19.2), (1.0, 19.8), (1.1, 20.4), (0, 20.5)], MB, False); o.block(-18, 18, .4, 8, 20, 26.4, MB); [figure_(o, x, 0, 20.5, 4.0, MB) for x in (-12.6, -5.2, -3.4, 3.4, 5.2, 12.6)]; o.mould([(-18, 8), (-18, .4), (18, .4), (18, 8)], [(0, 25.6), (.5, 26), (.6, 26.5), (0, 26.6)], MB, False); pediment(o, -12.5, 12.5, 6, 20, 27, 4.6, MB, RF)
-    for i in range(14): y = -i*.75; z = Z*(1-i/14); o.block(-17, 17, y-.75, y+.1, -.3, z, STEP)
-    for s in (-1, 1): x = s*19.5; o.block(x-1.6, x+1.6, -11, -6, -.3, 2.2, MB); o.rev([(.2, 2.2), (.95, 2.5), (1.0, 3.2), (.5, 3.9), (.1, 4.0)], MB, 10, (x, -8.2)); o.rev([(.2, 3.2), (.72, 3.6), (.75, 4.4), (.1, 5.0)], MB, 10, (x, -9.8))      # Patience and Fortitude
-    o.finish('nypl')
-
-def vessel():
-    """The Vessel: a honeycomb of stairs widening from 15 m at the ground to 46 m at the top, clad in copper-coloured steel."""
-    o = K(); CO = mat((.46, .215, .12), .28, METAL); TR = mat((.30, .29, .28), .7); GL = mat((.10, .13, .14), .08, GLASS); N = 10; R = lambda k: 8.6+14.2*(k/8)**1.05; Zk = lambda k: k*5.55+.4
-    P = lambda k, a: Vector((R(k)*math.cos(a), R(k)*math.sin(a), Zk(k)))
-    for k in range(9):
-        for i in range(N):
-            a = tau*(i+.5*(k % 2))/N; c = P(k, a); da = 3.4/R(k); q = [(r*math.cos(t), r*math.sin(t)) for r, t in ((R(k)-1.7, a-da), (R(k)+1.7, a-da), (R(k)+1.7, a+da), (R(k)-1.7, a+da))]; o.prism(q, Zk(k)-.75, Zk(k), CO, TR, True); u, v = Vector((*q[1], Zk(k))), Vector((*q[2], Zk(k))); o.poly([u, v, v+Vector((0, 0, 1.1)), u+Vector((0, 0, 1.1))], GL)
-            if k < 8:
-                for s in (-.5, .5):
-                    b = tau*(i+.5*(k % 2)+s)/N; e = P(k+1, b); A, B = P(k, a+(b-a)*.22), P(k+1, a+(b-a)*.80); n = Vector((math.cos((a+b)/2), math.sin((a+b)/2), 0)); D = Vector((0, 0, -.9))
-                    for f in ([A-n*1.4, A+n*1.4, B+n*1.4, B-n*1.4],): o.poly(f, TR); o.poly([p+D for p in f], CO)
-                    for z in (-1, 1): p, q_ = A+n*1.4*z, B+n*1.4*z; o.poly([p+D, q_+D, q_+Vector((0, 0, .15)), p+Vector((0, 0, .15))], CO); o.poly([p+Vector((0, 0, .15)), q_+Vector((0, 0, .15)), q_+Vector((0, 0, 1.15)), p+Vector((0, 0, 1.15))], GL)
-    o.finish('vessel')
-NYC = [chrysler, grandcentral, patrick, flatiron, nypl, vessel]
+        with o.at(0, 0, 0, k*math.pi/2):
+            for i in range(10): o.tube((-7.0+i*14/9, -8.02, 27.0), (-7.0+i*14/9, -8.5, 27.0), .55, .5, GL, 14)
+            o.block(-1.5, 1.5, -9.5, -9.2, 19.7, 23.4, DK); o.mould([(1.5, -9.35), (1.5, -9.36)], [(0, 0), (0, .01)], GL, False)
+            o.block(-4.4, 4.4, -7.95, -7.8, 29.6, 38.2, DK)                                   # the dark of the loggia behind its pillars
+            for x in (-4.4, -1.5, 1.5, 4.4): o.block(x-.52, x+.52, -8.55, -7.7, 29.2, 37.6, GL); o.block(x-.72, x+.72, -8.7, -7.7, 37.6, 38.3, GL); o.block(x-.72, x+.72, -8.7, -7.7, 28.8, 29.4, GL)
+            o.block(-5.2, 5.2, -8.75, -7.6, 38.3, 39.5, GL); o.block(-5.2, 5.2, -8.5, -8.3, 29.4, 30.5, GL)
+            for s in (-1, 1):
+                for j in range(7): o.block(s*6.9-.95, s*6.9+.95, -8.18+.03*(j % 2), -7.6, 29.0+j*1.55, 30.35+j*1.55, GL)
+    o.mould(q(7.6), [(0, 39.4), (.5, 39.8), (.5, 40.5), (1.35, 41.0), (1.35, 41.7), (0, 41.8)], GL); o.prism(q(8.7), 41.5, 41.8, GL); o.mould(q(8.75), [(0, 41.7), (0, 42.9), (-.35, 42.9), (-.35, 41.7)], GL)
+    o.prism(q(6.7), 41.7, 45.0, GL); o.mould(q(6.7), [(0, 44.2), (.5, 44.5), (.5, 45.1), (0, 45.3)], GL); o.prism(q(5.9), 45, 47.05, GL)
+    for x_, y_, a_, w_, l_ in ((-2867-at_[0]+4, -2559-at_[1], math.pi*.80, 6, 24), (-2519-at_[0], -2566-at_[1], .35, 5, 20)):       # the two ferry piers
+        c_, s_ = math.cos(L['yaw']), math.sin(L['yaw'])
+        with o.at(x_*c_+y_*s_, y_*c_-x_*s_, 0, a_-L['yaw']): o.block(-l_, l_, -w_, w_, -.9, .75, mat((.20, .15, .10), .9)); [o.tube((x, s*w_, -3), (x, s*w_, 2.0), .28, .26, mat((.16, .12, .08), .9), 7) for s in (-1, 1) for x in range(-int(l_), int(l_), 9)]; o.block(-l_*.5, l_*.4, -w_*.6, w_*.6, 3.6, 3.9, HR); [o.tube((x, y, .7), (x, y, 3.6), .1, .1, HR, 6) for x in (-l_*.45, 0, l_*.35) for y in (-w_*.5, w_*.5)]
+    o.finish('libertyisle')
+def _in(P, p):
+    c = False
+    for (x0, y0), (x1, y1) in zip(P, P[1:]+P[:1]):
+        if (y0 > p[1]) != (y1 > p[1]) and p[0] < (x1-x0)*(p[1]-y0)/(y1-y0)+x0: c = not c
+    return c
+NYC = [liberty]
 
 # ---------------------------------------------------------------- Paris
 def invalides():

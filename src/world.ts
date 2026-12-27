@@ -10,7 +10,7 @@ import { Pack, download } from './pack'
 import { picture } from './textures'
 
 type Chunk = { id: string, min: number[], max: number[] }
-export type Path = { name: string, w: number, lanes: number, one: boolean, axis: number, pts: [number, number][], y?: number, stops: number[], bus?: number[] }
+export type Path = { name: string, w: number, lanes: number, one: boolean, axis: number, pts: [number, number][], y?: number, /** height at each point, for bridges */ h?: number[], stops: number[], bus?: number[] }
 export type City = { meta: any, props: Record<string, Float32Array>, traffic: Path[], chunks: { buildings: THREE.BufferGeometry[], ground: THREE.BufferGeometry[], far: THREE.BufferGeometry[], farGround: THREE.BufferGeometry[] } }
 
 export async function loadCity(): Promise<City> {

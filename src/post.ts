@@ -5,7 +5,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { SUN, sunColor, sunDir, uTime, uCam, uFoot, uBias } from './env'
 import { CITY } from './city'
-import { WX } from './weather'
+import { WX, weather } from './weather'
 import { ign, vnoise, hash12, hash22 } from './noise'
 import { citySun1, cloudGap } from './shadows'
 import { giSample, giEval } from './gi'
@@ -14,7 +14,7 @@ import { motes } from './particles'
 const { Fn, vec2, vec3, vec4, float, uniform, pass, mrt, output, velocity, rtt, screenUV, screenCoordinate, mix, max, min, exp, dot, pow, Loop, int, abs, length, normalize, smoothstep, luminance, clamp, select, convertToTexture, If } = T
 
 export type Post = ReturnType<typeof makePost>
-export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, stage: THREE.Scene, camera: THREE.PerspectiveCamera, scale: number) {
+export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, stage: THREE.Scene, camera: THREE.PerspectiveCamera, scale: number, rotor?: (c: any, eye: any, to: any) => void) {
   const sp = pass(scene, camera, { samples: 0 }); sp.setMRT(mrt({ output, velocity })); sp.setResolutionScale(scale); sp.transparent = true
   const color = sp.getTextureNode('output'), depth = sp.getTextureNode('depth'), vel = sp.getTextureNode('velocity')
   const invP = uniform(new THREE.Matrix4()), camW = uniform(new THREE.Matrix4()), camP = uniform(new THREE.Vector3())
@@ -29,6 +29,8 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
   const veil = (p: any) => { const q = p.sub(uCam), l = length(q).toVar(); return smoothstep(130, 1150, l).mul(veilK).mul(exp(max(p.y, 0).div(-420))).mul(smoothstep(0.13, -0.01, q.y.div(l)).mul(0.95).add(0.05)) }
   // Fog layers are thinner than a step of the ray. Sampling them at one point per step is hit or miss, which shows as grain; so each step takes the exact mean of a layer's
   // profile between the heights where it begins and ends, `a` and `b`.
+  // The sea breeze keeps the air over the harbour clear, all the way to the Statue of Liberty; behind her the far shore dissolves as everything else does
+  const bay = (CITY as { bay?: { to: number[], from: number, end: number, air: Record<string, number> } }).bay, fresh = (p: any): any => { if (!bay) return float(1); const along = p.x.mul(bay.to[0]).add(p.z.mul(bay.to[1])).toVar(); return mix(1, bay.air[weather], smoothstep(bay.from, bay.from + 550, along).mul(smoothstep(bay.end + 1500, bay.end, along))) }
   const span = (a: any, b: any, whole: (h: any) => any, at: (h: any) => any) => { const d = b.sub(a).toVar(); return select(abs(d).greaterThan(0.5), whole(b).sub(whole(a)).div(select(abs(d).greaterThan(0.5), d, 1)), at(a.add(b).mul(0.5))) }
   const layer = (a: any, b: any, s: number) => span(a, b, h => exp(h.div(-s)).mul(-s), h => exp(h.div(-s)))
   // on winter mornings Dubai wakes under a sea of fog, with only the towers above it: exp(-q^3), whose integral is very nearly q / (1 + (q / 0.893)^4.5)^(1 / 4.5)
@@ -39,7 +41,7 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     const body = n.w.mul(0.7).add(n2.mul(0.3)), river = smoothstep(-1500, -2500, p.x).mul(layer(a, b, 38)).mul(0.0012)
     const low = layer(a, b, 48).mul(smoothstep(0.40, 0.72, body)).mul(0.0021 * WX.low), banks = exp(h.sub(205).div(75).pow(2).negate()).mul(smoothstep(0.50, 0.74, body)).mul(0.0017 * WX.banks)
     const street = layer(a, b, 16).mul(n2.mul(0.9).add(0.35)).mul(0.0024 * WX.street)      // rain steaming off the warm streets, where the windows and lamps can light it
-    return street.add(exp(h.div(-300)).mul(0.00030)).add(0.00003).add(low).add(banks).add(river).add(far(p)).add(veil(p)).add(WX.sea ? sea(a, b, body) : 0).mul(hazeK)
+    return street.add(exp(h.div(-300)).mul(0.00030)).add(0.00003).add(low).add(banks).add(river).add(far(p)).add(veil(p)).add(WX.sea ? sea(a, b, body) : 0).mul(hazeK).mul(fresh(p))
   }
   const airRes = { value: 0.4 }      // mist has no fine detail of its own; its edges come from the depth-aware blend below
   const air = rtt(Fn(() => {
@@ -61,7 +63,7 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
       const hz = hazeRadiance(normalize(vec3(rd.x, WX.night ? 0.022 : 0.045, rd.z))).toVar(), n = 6
       Loop({ start: int(0), end: int(n), type: 'int', condition: '<' }, ({ i }: any) => {
         const f = float(i).add(j).div(n), f1 = float(i).add(1).div(n), f0 = float(i).div(n), rest = end.sub(near), p = camP.add(rd.mul(near.add(rest.mul(f.mul(f))))).toVar(), dt = rest.mul(f1.mul(f1).sub(f0.mul(f0))), y = (f: any) => max(camP.y.add(rd.y.mul(near.add(rest.mul(f.mul(f))))), 0).toVar()
-        const sg = exp(max(p.y, 0).div(-300)).mul(0.00024).add(far(p)).add(veil(p)).add(0.000012).add(WX.sea ? sea(y(f0), y(f1), float(0.5)) : 0).mul(hazeK), a = float(1).sub(exp(sg.mul(dt).negate()))
+        const sg = exp(max(p.y, 0).div(-300)).mul(0.00024).add(far(p)).add(veil(p)).add(0.000012).add(WX.sea ? sea(y(f0), y(f1), float(0.5)) : 0).mul(hazeK).mul(fresh(p)), a = float(1).sub(exp(sg.mul(dt).negate()))
         acc.addAssign(hz.mul(WX.night ? 1.15 : 0.50)      // without sunlight in the air, haze is lit by the sky alone
           .add(sunColor.mul(ph).mul(cloudGap(p)).mul(shaftK.mul(0.9))).mul(a).mul(tr)); tr.mulAssign(float(1).sub(a))
       })
@@ -97,7 +99,7 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     }
     A.divAssign(w); o.divAssign(w)
     const occ = select(d0.lessThan(1e-6), 1, mix(o, 1, smoothstep(2, 14, luminance(c)).mul(0.6)))
-    const h = clamp(c.mul(occ).mul(A.a).add(A.rgb), 0, 400).toVar(); return vec4(h.div(luminance(h).mul(0.25).add(1)), 1)
+    const h = clamp(c.mul(occ).mul(A.a).add(A.rgb), 0, 400).toVar(); rotor?.(h, camP, worldAt(uv, max(d0, 1e-7)).sub(camP)); return vec4(h.div(luminance(h).mul(0.25).add(1)), 1)
   })(), null, null, { resolutionScale: scale, depthBuffer: false })
 
   const tn: any = upscale(lit, depth, vel, camera)

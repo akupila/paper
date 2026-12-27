@@ -4,28 +4,53 @@ set -euo pipefail
 cd "$(dirname "$0")/.." && mkdir -p data/raw/{nyc,tokyo,paris,dubai,helsinki} data/raw/font
 get() { curl -fsS -m 280 -A "osm-extract-script/1.0" --data-urlencode "data=$(cat)" https://overpass-api.de/api/interpreter -o "data/raw/$1.json"; }
 get nyc/core <<'Q'
-[out:json][timeout:180][bbox:40.7345,-74.0060,40.7625,-73.9660];
+[out:json][timeout:280][bbox:40.6962,-74.0352,40.7292,-73.9916];
 (
   way["building"];
   way["building:part"];
   relation["building"];
+  relation["building:part"];
   way["highway"];
-  way["leisure"~"park|garden"];
+  way["leisure"~"park|garden|pitch"];
+  relation["leisure"~"park|garden"];
   way["natural"="water"];
   relation["natural"="water"];
+  way["landuse"~"grass|brownfield|construction"];
+  way["man_made"~"pier|bridge"];
+  relation["man_made"="bridge"];
   node["natural"="tree"];
   node["highway"="traffic_signals"];
 );
 out body geom;
 Q
 get nyc/wide <<'Q'
-[out:json][timeout:240][bbox:40.66,-74.09,40.85,-73.88];
+[out:json][timeout:280][bbox:40.625,-74.115,40.812,-73.900];
 (
   way["building"]["height"~"^(3[5-9]|[4-9][0-9]|[1-5][0-9][0-9])([.]|$| )"];
-  way["natural"="coastline"];
-  way["leisure"="park"]["name"="Central Park"];
-  relation["leisure"="park"]["name"="Central Park"];
-  way["man_made"="bridge"];
+  way["building"]["building:levels"~"^(1[2-9]|[2-9][0-9]|1[0-9][0-9])$"];
+  way["leisure"="park"](if:length()>1400);
+  relation["leisure"="park"];
+);
+out body geom;
+Q
+get nyc/coast <<'Q'
+[out:json][timeout:280][bbox:40.56,-74.20,40.88,-73.80];
+way["natural"="coastline"];
+out body geom;
+Q
+# Liberty Island with its shore, and what stands on Ellis Island and Governors Island
+get nyc/statue <<'Q'
+[out:json][timeout:180][bbox:40.6875,-74.0480,40.6915,-74.0425];
+(way["building"];way["building:part"];relation["building"];relation["building:part"];way["highway"];way["man_made"];way["leisure"];);
+out body geom;
+Q
+get nyc/isles <<'Q'
+[out:json][timeout:150];
+(
+  way["building"](40.6965,-74.0450,40.7015,-74.0360);
+  way["building"](40.6830,-74.0270,40.6945,-74.0105);
+  relation["building"](40.6965,-74.0450,40.7015,-74.0360);
+  relation["building"](40.6830,-74.0270,40.6945,-74.0105);
 );
 out body geom;
 Q
@@ -171,7 +196,7 @@ way["natural"="coastline"];
 out body geom;
 Q
 # life in the streets: cafes and bars with their terraces, bus and tram stops
-for c in nyc:40.7345,-74.0060,40.7625,-73.9660 tokyo:35.6424,139.7255,35.6748,139.7654 paris:48.8420,2.2696,48.8748,2.3194 dubai:25.1808,55.2563,25.2136,55.2925 helsinki:60.1564,24.9128,60.1895,24.9790; do
+for c in nyc:40.6962,-74.0352,40.7292,-73.9916 tokyo:35.6424,139.7255,35.6748,139.7654 paris:48.8420,2.2696,48.8748,2.3194 dubai:25.1808,55.2563,25.2136,55.2925 helsinki:60.1564,24.9128,60.1895,24.9790; do
 get "${c%%:*}/life" <<Q
 [out:json][timeout:180][bbox:${c#*:}];
 (

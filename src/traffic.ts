@@ -3,15 +3,18 @@ import { Stream, PAINTS, type Models } from './props'
 import { carMap } from './shadows'
 import { detail3d } from './env'
 import { Beams } from './beams'
-import { DEEP } from './weather'
+import { Flares } from './flares'
+import { glow } from './glow'
+import { DEEP, WX, LAMP } from './weather'
 import { CITY, GRID } from './city'
 import type { City } from './world'
 import { makeTrains } from './trains'
 import { makeTransit, type Tram } from './transit'
 import { makePeople } from './people'
 
-export type Car = { path: number, lane: number, s: number, v: number, v0: number, kind: number, len: number, col: number[], cur: Float32Array, prev: Float32Array, hw: number, hh: number, seg: number, halt?: number, served?: number }
-const KINDS = [{ m: 'sedan', len: 4.9, hw: 0.93, hh: 1.45 }, { m: 'suv', len: 4.9, hw: 0.98, hh: 1.76 }, { m: 'taxi', len: 4.9, hw: 0.93, hh: 1.6 }, { m: 'suvtaxi', len: 4.9, hw: 0.98, hh: 1.9 }, { m: 'bus', len: 12.4, hw: 1.3, hh: 3.3 }, { m: 'truck', len: 6.9, hw: 1.15, hh: 3.3 }]
+export type Car = { path: number, lane: number, s: number, v: number, v0: number, kind: number, len: number, col: number[], cur: Float32Array, prev: Float32Array, hw: number, hh: number, seg: number, halt?: number, served?: number, call?: number }
+const KINDS = [{ m: 'sedan', len: 4.9, hw: 0.93, hh: 1.45 }, { m: 'suv', len: 4.9, hw: 0.98, hh: 1.76 }, { m: 'taxi', len: 4.9, hw: 0.93, hh: 1.6 }, { m: 'suvtaxi', len: 4.9, hw: 0.98, hh: 1.9 }, { m: 'bus', len: 12.4, hw: 1.3, hh: 3.3 }, { m: 'truck', len: 6.9, hw: 1.15, hh: 3.3 }, { m: 'police', len: 4.9, hw: 0.98, hh: 1.95 }, { m: 'ambulance', len: 7.0, hw: 1.18, hh: 2.9 }]
+const RED = [1, 0.05, 0.03], BLUE = [0.06, 0.16, 1], WHITE = [0.85, 0.9, 1]
 const CYCLE = 70, SIDE = CITY.leftHand ? -1 : 1
 
 /** Car-following traffic on the real street network. Avenues and cross streets share alternating signal phases. */
@@ -30,14 +33,20 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
       if (row.length) { lanes.push(row); all.push(...row) }
     }
   })
-  const near = KINDS.map(k => new Stream(models[k.m], 240, true, false, carMap.scene, scene, 1)), mid = KINDS.map(k => new Stream(models[k.m + 'lo'] ?? models[k.m], 900, true, false, carMap.scene, scene, 1)), far = KINDS.map(k => new Stream(models[k.m.startsWith('suv') ? 'suvfar' : k.m === 'bus' ? 'buslo' : k.m === 'truck' ? k.m : 'sedanfar'], 2600, true, false, undefined, scene, 1)), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 9)
+  // some police cars and ambulances among the rest, spread over the middle of town; about half of them are on a call, with their lights going
+  const help = !!models.police, kinds = help ? KINDS : KINDS.slice(0, 6); if (help) {
+    const pool = all.filter(c => { const p = paths[c.path], q = p.pts[Math.floor(p.pts.length / 2)]; return c.kind < 2 && !p.y && p.w > 8 && Math.hypot(q[0], q[1]) < 1100 }), used: Car[] = []
+    for (let i = 0, guard = 0; i < 18 && guard < 4000; guard++) { const c = pool[Math.floor(rnd() * pool.length)], p = paths[c.path]; if (used.some(o => o === c || o.path === c.path && Math.abs(o.s - c.s) < p.len / 3)) continue; used.push(c); c.kind = i % 3 === 2 ? 7 : 6; const k = KINDS[c.kind]; c.len = k.len; c.hw = k.hw; c.hh = k.hh; c.col = [0.66, 0.67, 0.68, 1]; if (i % 2 === 0) { c.call = rnd(); c.v0 *= 1.25 } i++ }
+  }
+  const flares = help ? new Flares(60) : null, pulse = (u: number) => { u -= Math.floor(u); return u < 0.09 || (u > 0.17 && u < 0.26) || (u > 0.34 && u < 0.42) ? 1 : 0 }
+  const near = kinds.map(k => new Stream(models[k.m], 240, true, false, carMap.scene, scene, 1)), mid = kinds.map(k => new Stream(models[k.m + 'lo'] ?? models[k.m], 900, true, false, carMap.scene, scene, 1)), far = kinds.map(k => new Stream(models[models[k.m + 'far'] && k.m !== 'sedan' && k.m !== 'suv' ? k.m + 'far' : k.m.startsWith('suv') ? 'suvfar' : k.m === 'bus' ? 'buslo' : k.m === 'truck' ? k.m : 'sedanfar'], 2600, true, false, undefined, scene, 1)), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 9)
   for (const l of [near, mid, far]) for (const b of l) b.name('car')
   const pose = (c: Car, t: number) => {
     const p = paths[c.path], cum = p.cum, top = cum.length - 2; let a = Math.min(c.seg, top); while (a < top && cum[a + 1] <= c.s) a++; while (a > 0 && cum[a] > c.s) a--; c.seg = a; const b = a + 1      // a car is nearly always still on the stretch it was on
     const f = (c.s - cum[a]) / (cum[b] - cum[a] || 1), dx = p.pts[b][0] - p.pts[a][0], dz = p.pts[b][1] - p.pts[a][1], L = Math.hypot(dx, dz) || 1, nx = -dz / L, nz = dx / L    // right of travel
     const lw = p.w > 13 ? 3.2 : 3, off = p.one ? (c.lane - (p.lanes - 1) / 2) * lw : (p.lanes - 1 - c.lane + 0.5) * lw * SIDE, yaw = Math.atan2(-dz, dx)
     let dy = yaw - c.cur[3]; dy -= Math.round(dy / 6.2831853) * 6.2831853; const k = t < 0 ? 1 : Math.min(1, t * c.v * 0.35)
-    c.cur[0] = p.pts[a][0] + dx * f + nx * off; c.cur[1] = (p.y ?? 0) + 0.01; c.cur[2] = p.pts[a][1] + dz * f + nz * off; c.cur[3] += dy * k
+    c.cur[0] = p.pts[a][0] + dx * f + nx * off; c.cur[1] = (p.h ? p.h[a] + (p.h[b] - p.h[a]) * f : p.y ?? 0) + 0.01; c.cur[2] = p.pts[a][1] + dz * f + nz * off; c.cur[3] += dy * k
   }
   all.forEach(c => { pose(c, -1); c.prev.set(c.cur) })
   // where each lane runs, so that lanes nobody can see are driven in coarser steps
@@ -53,7 +62,7 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
   return {
     trains, transit, people, all, nearCars, count: all.length,
     update(dt0: number, at: THREE.Vector3, cam: THREE.PerspectiveCamera) {
-      time += dt0; fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); near.forEach(b => b.reset()); mid.forEach(b => b.reset()); far.forEach(b => b.reset()); nearCars.length = 0; beams.reset()
+      time += dt0; fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); near.forEach(b => b.reset()); mid.forEach(b => b.reset()); far.forEach(b => b.reset()); nearCars.length = 0; beams.reset(); flares?.reset()
       tick++; eye2.set(cam.position.x, cam.position.z); const e = cam.position, reach = 1500 * detail3d.k
       for (let l = 0; l < lanes.length; l++) {
         const row = lanes[l], p = paths[row[0].path], away = Math.hypot(boxes[l].distanceToPoint(eye2), e.y), every = away > reach ? 8 : away > 420 ? 2 : 1; owed[l] += dt0
@@ -87,14 +96,23 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
         if (away > reach) continue
         for (const c of row) {
           const x = c.cur[0], z = c.cur[2]; if (at.y < 120 && !p.y && Math.abs(x - at.x) < 110 && Math.abs(z - at.z) < 110) nearCars.push(c)
-          const d = Math.hypot(x - e.x, z - e.z, e.y); if (d > reach) continue; sph.center.set(x, c.cur[1] + 1, z); if (d > 60 && !fr.intersectsSphere(sph)) continue      // close cars stay in: they cast shadows into view
+          const d = Math.hypot(x - e.x, z - e.z, e.y)
+          if (c.call !== undefined && flares && d < 1500) {      // red on one side, blue on the other for the police, red and white for an ambulance
+            const cs = Math.cos(c.cur[3]), sn = Math.sin(c.cur[3]), med = c.kind === 7, fx = med ? 1.45 : -0.05, h = med ? 2.36 : 1.88, a = pulse(time * 1.35 + c.call), b = pulse(time * 1.35 + c.call + 0.5), B = med ? WHITE : BLUE, k = WX.night ? 1 : 0.7
+            for (const [side, on, q] of [[-1, a, RED], [1, b, B]] as const) if (on) { const px = x + cs * fx + sn * side * 0.45, pz = z - sn * fx + cs * side * 0.45; flares.push(px, h, pz, 1.7, q[0] * 6 * k, q[1] * 6 * k, q[2] * 6 * k); if (WX.night || WX.wet) flares.push(px, 0.07, pz, 17, q[0] * 0.55, q[1] * 0.55, q[2] * 0.55, 1); glow.add(px, h, pz, q[0] * 230, q[1] * 230, q[2] * 230, 1.5) }
+          }
+          if (at.y < 45 && WX.beams > 0.6 && Math.abs(x - at.x) < 60 && Math.abs(z - at.z) < 60) {      // headlights and tail lights on the plane
+            const cs = Math.cos(c.cur[3]), sn = Math.sin(c.cur[3]), dx = at.x - x, dz = at.z - z, u = dx * cs - dz * sn, q = u > 0 ? 1 : -1, L = Math.hypot(dx, dz, at.y) || 1, k = q > 0 ? 34 * WX.beams * THREE.MathUtils.smoothstep(u / L, 0.80, 0.985) + 1.2 : 2.2
+            glow.add(x + cs * q * c.len / 2, 0.8, z - sn * q * c.len / 2, k * (q > 0 ? LAMP[0] : 1), k * (q > 0 ? 0.86 * LAMP[1] : 0.05), k * (q > 0 ? 0.64 * LAMP[2] : 0.03), 0.8)
+          }
+          if (d > reach) continue; sph.center.set(x, c.cur[1] + 1, z); if (d > 60 && !fr.intersectsSphere(sph)) continue      // close cars stay in: they cast shadows into view
           if (d < REACH) beams.push(c.cur, c.len, c.hw, c.kind > 3 ? 0.85 : 0.68, REACH)
           ;(d < 45 ? near : d < 170 ? mid : far)[c.kind].push(x, c.cur[1], z, c.cur[3], 1, 1, 1, 0.5, c.col, c.prev)
         }
       }
       if (transit && tick % 5 === 1) { grid.clear(); for (const c of all) { if (paths[c.path].y) continue; const k = cellOf(c.cur[0], c.cur[2]), l = grid.get(k); if (l) l.push(c); else grid.set(k, [c]) } }
       trains?.update(dt0, at, cam, nearCars, beams); transit?.update(dt0, at, cam, nearCars, beams); people.update(dt0, cam)
-      near.forEach(b => b.commit()); mid.forEach(b => b.commit()); far.forEach(b => b.commit()); beams.commit()
+      near.forEach(b => b.commit()); mid.forEach(b => b.commit()); far.forEach(b => b.commit()); beams.commit(); flares?.commit()
     },
   }
 }

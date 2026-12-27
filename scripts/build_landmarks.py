@@ -208,6 +208,14 @@ def paris():
     for i in range(7): x = -.42+i*.14; o.cyl((x, 0, .77), (x, 0, 1.0 if i % 3 else 1.1), .042, .034, TILE, 7)
     done('chimney', o)
     from arc import arc; arc('arc', True); arc('arcfar', False)
+def glass_deck(name):
+    """A modern deck: frameless glass with a slim steel rail."""
+    ST = mat((.52, .54, .57), .28, METAL); SD = mat((.20, .22, .25), .4, METAL); GL = mat((.05, .06, .07), .06, GLASS)
+    def panes(o, a, b, R0, n):
+        m = (a+b)/2; L = (b-a).length; o.box((m.x, m.y, .55), (L, .02, .78), GL, R0)
+        for z in (.18, .92): o.box((m.x, m.y, z), (L, .05, .04), ST, R0)
+    deck(name, mat((.50, .50, .49), .4), SD, ST, mat((.46, .42, .36), .6), mat((.20, .22, .25), .4), panes)
+def nyc(): glass_deck('balcony_wtc')
 def dubai():
     ST = mat((.52, .54, .57), .28, METAL); SD = mat((.20, .22, .25), .4, METAL); WH = mat((.62, .62, .60), .4); GL = mat((.05, .06, .07), .06, GLASS)
     o = Obj()                # the pinnacle: telescoping steel tubes above the highest surveyed tier
@@ -221,10 +229,7 @@ def dubai():
         for d in (-14, 0, 14) if r > 14 else (0,):
             a = math.radians(90-az+d); q = r-1.2-abs(d)*.09; lamp(o, 'burj', (math.cos(a)*q, math.sin(a)*q, z+.5), .35, BULB)
     done('burj', o)
-    def panes(o, a, b, R0, n):       # frameless glass with a slim steel rail
-        m = (a+b)/2; L = (b-a).length; o.box((m.x, m.y, .55), (L, .02, .78), GL, R0)
-        for z in (.18, .92): o.box((m.x, m.y, z), (L, .05, .04), ST, R0)
-    deck('balcony_dubai', mat((.50, .50, .49), .4), SD, ST, mat((.46, .42, .36), .6), mat((.20, .22, .25), .4), panes)
+    glass_deck('balcony_dubai')
     # date palms: ringed trunk, crown of arching fronds modelled leaf by leaf
     TR = mat((.20, .15, .105), .95, BARK); GRN = [mat(c, .5, BARK) for c in ((.075, .115, .030), (.095, .135, .038), (.060, .095, .032))]; DRY = mat((.24, .17, .085), .9, BARK); DATE = mat((.32, .13, .03), .8, BARK)
     def palm(name, seed, fronds, seg, leaf, sides):
@@ -252,7 +257,8 @@ def dubai():
 def helsinki():
     import helsinki as H; H.build()
 globals().get(CITY, lambda: None)()
-import monuments, events; [f() for m in (monuments, events) for f in getattr(m, CITY.upper(), [])]
+import monuments, events, downtown; [f() for m in (monuments, events, *([downtown] if CITY == 'nyc' else [])) for f in getattr(m, CITY.upper(), [])]
+if CITY == 'nyc': import cars, rooftop; cars.emergency(); cars.helicopter(); rooftop.build()
 import transit
 if CITY != "nyc": transit.bus(CITY)          # takes the place of New York's, which is among the shared models
 if CITY == 'dubai': transit.metro()

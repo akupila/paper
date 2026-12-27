@@ -8,6 +8,7 @@ import { reflectCity, giSample, giEval } from './gi'
 import { skyRadiance } from './sky'
 import { withMirror } from './mirror'
 import { CITY, GRID } from './city'
+import { LAKE, ledWall } from './event'
 import { WX, DEEP, LAMP } from './weather'
 import { snowAlbedo, snowNormal, snowCover, grain } from './snow'
 const { Fn, vec2, vec3, float, int, attribute, varying, positionWorld, If, floor, fract, fwidth, max, min, abs, clamp, mix, select, step, smoothstep, dot, normalize, round, pow, exp, length } = T
@@ -178,6 +179,7 @@ export function buildingMaterial(far = false) {
       const s = WX.snow ? snowCover(n.y, P.xz).toVar() : float(0)      // cornices and parapets carry snow
       col.assign(shade({ n: WX.snow ? normalize(mix(bump, snowNormal(n, P.xz, grain(dist)), s)) : bump, ng: n, albedo: mix(wallCol, vec3(0.80, 0.84, 0.90), s), rough: nr.z.mul(0.3).add(0.6) }))
     })
+    if (LAKE) col.assign(ledWall(col, P, n))
     return min(col, vec3(900))
   })()
   return m

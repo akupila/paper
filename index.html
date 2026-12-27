@@ -26,10 +26,9 @@
   #menu button.on{flex:1.7}
   #menu button.on img{filter:none}
   #menu button.on{text-shadow:0 1px 3px #000d,0 0 14px #000c,0 0 44px #000b}
-  #menu small::first-letter{text-transform:uppercase}
-  #menu button:not(.on) span,#menu button:not(.on) small{opacity:.72}
+  #menu button:not(.on) span{opacity:.72}
   #menu img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 67%;opacity:0;filter:brightness(.46) saturate(.45);transition:opacity .6s,filter .5s}
-  #menu span,#menu small{position:relative}
+  #menu span{position:relative}
   #menu[data-sky=rain] img[data-sky=rain],#menu[data-sky=dusk] img[data-sky=dusk],#menu[data-sky=winter] img[data-sky=winter]{opacity:1}
   #menu::after{content:'';position:absolute;inset:auto 0 0;height:46vh;background:linear-gradient(#0000,#000a);pointer-events:none}
   #skies{position:fixed;left:50%;bottom:max(9.5vh,72px);transform:translateX(-50%);display:flex;flex-direction:column;gap:2px;padding:5px;border-radius:24px;background:#0b0908b8}
@@ -38,7 +37,6 @@
   #skies button[aria-checked=true]{background:#f6e9d6;color:#1a1512}
   #skies button:focus-visible{outline:2px solid #f6e9d6;outline-offset:2px}
   #menu span{font-size:clamp(24px,2.8vw,42px);font-weight:500;letter-spacing:.06em;white-space:nowrap}
-  #menu small{font-size:15px;font-weight:500;margin-top:6px;opacity:.9;white-space:nowrap}
   @media (prefers-reduced-motion:reduce){#menu button,#menu img{transition:none}}
   #dbg{position:fixed;left:12px;top:12px;font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre;background:#0009;padding:8px 10px;border-radius:4px;display:none}
 </style>

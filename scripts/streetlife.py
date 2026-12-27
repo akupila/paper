@@ -174,16 +174,16 @@ def shelters(points, lines, road, land, btree, k, side):
 
 # ---------------------------------------------------------------- the summer evening
 """Audiences: `at` the stage (x, north) and the way it faces; `front`, `back` and `wide` span the ground in front of it, `n` people. What is on where is described in scripts/events.py."""
-AXIS = (math.sqrt(.5), -math.sqrt(.5)); PARK = (math.cos(.5074), -math.sin(.5074))
+AXIS = (math.sqrt(.5), -math.sqrt(.5)); OVAL = (.937, .349)
 EVENTS = {
-    'helsinki': dict(at=(355, -364), face=(0, -1), front=4, back=60, wide=52, n=1500, kind='fan', keep=[(357, -404, 7.5), (355, -398, 4.5)]),
+    'dubai': dict(at=(-108, -298), face=(.3551, -.9348), front=4, back=92, wide=58, n=2400, kind='fan', keep=[(-108+.3551*33, -298-.9348*33, 4.5)]),
     'paris': dict(at=(286, -288), face=AXIS, front=4, back=95, wide=46, n=2100, kind='fan', keep=[(286+AXIS[0]*34, -288+AXIS[1]*34, 4.5)]),
-    'nyc': dict(at=(142.5, 603), face=PARK, front=9, back=76, wide=46, n=620, kind='lawn', keep=[]),
+    'nyc': dict(at=(-246, -1015), face=OVAL, front=9, back=104, wide=62, n=760, kind='lawn', keep=[]),
 }
 """Lawns that are open in reality: centre, direction, half length and half width."""
-LAWNS = {'paris': [(300, -300, AXIS, 330, 31), (90, -92, AXIS, 60, 24)], 'nyc': [(177, 584, PARK, 45, 29)]}
+LAWNS = {'dubai': [(-91, -343, (.3551, -.9348), 52, 27)], 'paris': [(300, -300, AXIS, 330, 31), (90, -92, AXIS, 60, 24)], 'nyc': [(-194, -996, OVAL, 58, 42)]}
 """Parks people head for: x0, x1, north0, north1 and how many times busier than the rest."""
-HOT = {'helsinki': [(-100, 285, -655, -565, 7), (-260, 240, -10, 455, 3), (140, 570, -1400, -970, 2)], 'paris': [(-620, -105, 60, 590, 2.2), (-195, 685, -685, 195, 1.7)], 'nyc': [(70, 290, 480, 700, 2), (-290, -80, -830, -560, 2)], 'tokyo': [(-1385, -1285, 150, 240, 4), (325, 525, 120, 292, 3)], 'dubai': [(-170, -20, -425, -245, 4)]}
+HOT = {'helsinki': [(-100, 285, -655, -565, 7), (-260, 240, -10, 455, 3), (140, 570, -1400, -970, 2)], 'paris': [(-620, -105, 60, 590, 2.2), (-195, 685, -685, 195, 1.7)], 'nyc': [(-360, -60, -1200, -900, 1.6), (-320, -190, 470, 620, 3), (1270, 1550, -1345, -1070, 3), (450, 750, -140, 110, 2)], 'tokyo': [(-1385, -1285, 150, 240, 4), (325, 525, 120, 292, 3)], 'dubai': [(-170, -20, -425, -245, 4)]}
 def park_lamps(green, paths, trees, ok):
     """Low lamps along the paths in the parks, every 26 m on alternating sides."""
     out = []; G = shapely.prepared.prep(green.buffer(3.2)); T = STRtree([Point(q[0], -q[2]) for q in trees])
@@ -254,7 +254,7 @@ def evening(city, green, road, land, btree, props, lakes=()):
                 j = g.interpolate(i*.8+.4); t = math.atan2(j.y-q.y, j.x-q.x); nx = np.array([math.sin(t), -math.cos(t)]); nx = nx if not L.contains(Point(q.x+nx[0]*.5, q.y+nx[1]*.5)) else -nx; o = 1.0+abs(k.gauss(0, 1.1)); p = np.array([q.x, q.y])+nx*o
                 if clear(p, .6) and room(p, .5): place(stand, p, .24 if G.contains(Point(p)) else .17, math.atan2(C[1]-p[1], C[0]-p[0])+k.gauss(0, .3))
         print('jets', len(out['jet']))
-    rate = dict(nyc=.42, paris=.30, helsinki=.16, tokyo=.05, dubai=.10)[city]/100; near = lambda p: ev and math.dist(p, ev['at']) < ev['back']+22
+    rate = dict(nyc=.24, paris=.30, helsinki=.16, tokyo=.05, dubai=.10)[city]/100; near = lambda p: ev and math.dist(p, ev['at']) < ev['back']+22
     for g in (green.geoms if hasattr(green, 'geoms') else [green]):
         if g.area < 260: continue
         x0, y0, x1, y1 = g.bounds; c = g.centroid; hot = next((q[4] for q in HOT.get(city, ()) if q[0] < c.x < q[1] and q[2] < c.y < q[3]), 1); want = int((x1-x0)*(y1-y0)*rate*hot*min(1, 9000/g.area)**.35+k.random())

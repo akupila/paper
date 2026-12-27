@@ -44,7 +44,8 @@ export const WEATHERS = Object.keys(all) as WeatherId[]
 export const weatherOf = (id: WeatherId) => all[id]
 const asked = new URLSearchParams(location.search).get('weather') as WeatherId | null
 export const weather: WeatherId = asked && WEATHERS.includes(asked) ? asked : 'rain'
-export const WX = all[weather]
+const sun = (CITY as { sun?: Record<WeatherId, number> }).sun
+export const WX = { ...all[weather], ...(sun ? { az: sun[weather] } : {}) }      // where the sun stands over this city, if it differs
 /** Snow lies 10 to 20 cm deep, and the streets are dressed for Christmas. */
 export const DEEP = weather === 'winter' && chosen === 'helsinki'
 /** Lamps and windows are what the camera would be balanced for indoors: undo most of the white balance for them, so they stay warm. */
