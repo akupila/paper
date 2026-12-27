@@ -4,7 +4,7 @@ import { uTime, MAP } from './env'
 import { vnoise } from './noise'
 import { motes } from './particles'
 import { cpuHeight, HRES } from './gi'
-import { WX, LAMP, LANDMARKS, TERRACES } from './weather'
+import { WX, LAMP, LANDMARKS, TERRACES, DEEP } from './weather'
 import { landmarkLights } from './props'
 import type { City } from './world'
 const { Fn, vec2, vec3, vec4, float, attribute, varying, cameraPosition, max, min, exp, pow, select, smoothstep, length, clamp, sin, cos, normalize, cross } = T
@@ -22,10 +22,13 @@ export function makeLamps(city: City) {
   kept.forEach((t, i) => { A.push(t[0], t[1] + 1.2, t[2], 0); B.push(1, 1, 1, h(i + 5000)) })
 
   // evening lamps on the ironwork of a landmark
-  if (WX.lamps) for (const l of LANDMARKS) { const p = landmarkLights[l.model] ?? [], c = Math.cos(l.yaw), s = Math.sin(l.yaw); for (let i = 0; i < p.length; i += 3) { A.push(p[i] * c + p[i + 2] * s + l.at[0], p[i + 1] + l.at[1], p[i + 2] * c - p[i] * s + l.at[2], 0); B.push(1, 1, 2, h(i + 9000)) } }
+  if (WX.lamps) for (const l of LANDMARKS) { const p = landmarkLights[l.model] ?? [], c = Math.cos(l.yaw), s = Math.sin(l.yaw); for (let i = 0; i < p.length; i += 3) { A.push(p[i] * c + p[i + 2] * s + l.at[0], p[i + 1] + l.at[1], p[i + 2] * c - p[i] * s + l.at[2], 0); B.push(1, 1, l.model === 'matsuri' ? 4 : 2, h(i + 9000)) } }
 
   // the lamps under parasols and awnings
   if (WX.lamps && TERRACES) for (const [k, out] of [['parasol', 0], ['awning', 0.8]] as const) { const p = city.props[k] ?? []; for (let i = 0; i < p.length; i += 7) { A.push(p[i] + Math.cos(p[i + 3]) * out, p[i + 1], p[i + 2] - Math.sin(p[i + 3]) * out, 0); B.push(1, 1, 3, h(i + 12000)) } }
+
+  // Christmas: a glint on every string of bulbs, and what they throw on the snow
+  if (DEEP) for (const [k, z] of [['string', 4], ['glowpool', 5]] as const) { const p = landmarkLights[k] ?? []; for (let i = 0; i < p.length; i += 3) { A.push(p[i], p[i + 1], p[i + 2], 0); B.push(1, 1, z, h(i + 15000)) } }
 
   const g = new THREE.InstancedBufferGeometry(), P: number[] = [], I: number[] = []
   for (let k = 0; k < 3; k++) { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(x, y, k); I.push(k * 4, k * 4 + 1, k * 4 + 2, k * 4, k * 4 + 2, k * 4 + 3) }
@@ -33,21 +36,21 @@ export function makeLamps(city: City) {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })
   const vQ = varying(vec4(0)), vI = varying(vec3(0)), vW = varying(vec3(0)), vZ = varying(float(0))
   m.vertexNode = Fn(() => {
-    const a = attribute('iA', 'vec4'), b = attribute('iB', 'vec4'), p = attribute('position', 'vec3'), beacon = b.z.greaterThan(0.5), iron = b.z.greaterThan(1.5), cafe = b.z.greaterThan(2.5), arm = b.x.mul(2.5), cam = cameraPosition
+    const a = attribute('iA', 'vec4'), b = attribute('iB', 'vec4'), p = attribute('position', 'vec3'), beacon = b.z.greaterThan(0.5), iron = b.z.greaterThan(1.5), cafe = b.z.greaterThan(2.5).and(b.z.lessThan(3.5)), string = b.z.greaterThan(3.5).and(b.z.lessThan(4.5)), glow = b.z.greaterThan(4.5), arm = b.x.mul(2.5), cam = cameraPosition
     const head = a.xyz.add(select(beacon, vec3(0, select(cafe, 2.25, 0), 0), vec3(cos(a.w).mul(arm), b.y.mul(9.0), sin(a.w).mul(arm).negate()))).toVar(), to = cam.sub(head).toVar(), far = length(to).toVar(), dir = to.div(far)
     const reach = select(beacon, WX.night ? 2600 : 1500, WX.night ? 1900 : 620), fade = smoothstep(reach, reach.mul(0.55), far).mul(exp(far.mul(WX.night ? -0.0009 : -0.0016))).toVar(), W = head.toVar(), col = vec3(0).toVar()
     const tint = select(b.w.lessThan(0.75), vec3(1, 0.60, 0.27), vec3(1, 0.78, 0.52))
     T.If(p.z.lessThan(0.5), () => {                                      // halo, never smaller than a couple of pixels
-      const rt = normalize(cross(vec3(0, 1, 0), dir)), up = cross(dir, rt), s = max(select(iron, 1.7, select(beacon, 2.6, 1.9)), far.mul(select(iron, 0.0075, 0.011))); W.addAssign(rt.mul(p.x).add(up.mul(p.y)).mul(s))
-      const blink = smoothstep(0.1, 0.9, sin(uTime.mul(2.6).add(b.w.mul(6.28))).mul(0.5).add(0.5)); col.assign(select(iron, vec3(3.4, 1.75, 0.62).mul(b.w.mul(0.5).add(0.75)).mul(select(cafe, 0.55, 1)), select(beacon, vec3(5, 0.22, 0.10).mul(blink.mul(0.95).add(0.05)), tint.mul(4.2 * WX.lamps))))
+      const rt = normalize(cross(vec3(0, 1, 0), dir)), up = cross(dir, rt), s = max(select(string, 1.15, select(iron, 1.7, select(beacon, 2.6, 1.9))), far.mul(select(string, 0.0045, select(iron, 0.0075, 0.011)))); W.addAssign(rt.mul(p.x).add(up.mul(p.y)).mul(s))
+      const blink = smoothstep(0.1, 0.9, sin(uTime.mul(2.6).add(b.w.mul(6.28))).mul(0.5).add(0.5)); col.assign(select(iron, vec3(3.4, 1.75, 0.62).mul(b.w.mul(0.5).add(0.75)).mul(select(cafe, 0.55, select(string, 0.62, 1))), select(beacon, vec3(5, 0.22, 0.10).mul(blink.mul(0.95).add(0.05)), tint.mul(4.2 * WX.lamps))))
     }).ElseIf(p.z.lessThan(1.5), () => {                                 // pool
-      W.assign(vec3(head.x.add(p.x.mul(select(cafe, 4.8, 15))), a.y.add(0.06), head.z.add(p.y.mul(select(cafe, 4.8, 15))))); col.assign(select(cafe, vec3(1, 0.58, 0.26).mul(0.17), tint.mul(0.30 * WX.lamps)))
+      const R = select(glow, 19, select(cafe, 4.8, 15)); W.assign(vec3(head.x.add(p.x.mul(R)), a.y.add(0.06), head.z.add(p.y.mul(R)))); col.assign(select(glow, vec3(1, 0.56, 0.24).mul(0.30), select(cafe, vec3(1, 0.58, 0.26).mul(0.17), tint.mul(0.30 * WX.lamps))))
     }).Else(() => {                                                      // streak
       const hh = head.y.sub(a.y), H = max(cam.y.sub(a.y), 0.3), d = cam.xz.sub(head.xz).toVar(), D = max(length(d), 0.5).toVar(), e = d.div(D), mir = D.mul(hh).div(hh.add(H)), s0 = mir.mul(0.55), s1 = min(mir.mul(1.7).add(0.5), D.mul(0.92)), al = T.mix(s0, s1, p.x.mul(0.5).add(0.5)), wide = D.mul(0.004).add(0.22)
       W.assign(vec3(head.x.add(e.x.mul(al)).sub(e.y.mul(p.y).mul(wide)), a.y.add(0.06), head.z.add(e.y.mul(al)).add(e.x.mul(p.y).mul(wide))))
       const F = pow(float(1).sub(H.add(hh).div(length(vec2(D, H.add(hh))))), 4).mul(0.97).add(0.03); col.assign(tint.mul(7).mul(F))
     })
-    const clip = T.cameraProjectionMatrix.mul(T.cameraViewMatrix).mul(vec4(W, 1)).toVar(), off = far.greaterThan(reach).or(beacon.and(p.z.greaterThan(0.5)).and(cafe.not().or(p.z.greaterThan(1.5)))).or(WX.wet ? false : p.z.greaterThan(1.5))      // no streaks on dry ground
+    const clip = T.cameraProjectionMatrix.mul(T.cameraViewMatrix).mul(vec4(W, 1)).toVar(), off = far.greaterThan(reach).or(glow.and(p.z.notEqual(1))).or(beacon.and(glow.not()).and(p.z.greaterThan(0.5)).and(cafe.not().or(p.z.greaterThan(1.5)))).or(WX.wet ? false : p.z.greaterThan(1.5))      // no streaks on dry ground
     vQ.assign(vec4(p, select(cafe, 1, 0))); vI.assign(col.mul(fade)); vW.assign(W); vZ.assign(clip.w)
     return select(off, vec4(2, 2, 0.5, 1), clip)
   })()

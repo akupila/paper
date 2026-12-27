@@ -135,6 +135,10 @@ for r in B:
 B = [r for r in B if not (r.get('esb') and r['mn'] >= 329)]   # the mast is a dedicated Blender model
 print('buildings', len(B), 'esb parts', [(r['mn'], r['h']) for r in B if r.get('esb')])
 
+# Well-known buildings the survey says too little about: style and colour by map id, or by place as (x, n, radius)
+LOOK = dict(nyc={(871.5, 351, 46): (BRICK, (204, 200, 190)), 487519790: (STONE, (206, 196, 172))},
+    helsinki={1331998: (STONE, (228, 196, 122)), 1320784: (STONE, (230, 200, 128)), 122595247: (STONE, (230, 202, 134)), 1693201: (STONE, (228, 204, 146)), 22296373: (STONE, (222, 204, 160)), 6635: (STONE, (166, 154, 134)), 122595207: (STONE, (158, 152, 144)), 17342988: (BRICK, (158, 108, 84)), 122595243: (STONE, (206, 190, 158))},
+    paris={2778854: (STONE, (216, 202, 174)), 79219308: (STONE, (218, 208, 188))}).get(CITY, {})
 for r in B:
     o = r.get('o', r); t = {**o['t'], **r['t']}; key = random.Random(o['id'])
     mat = t.get('building:material'); area = o['p'].area; H = max(o['h'], r['h']); y = num((t.get('start_date') or '')[:4])
@@ -154,13 +158,23 @@ for r in B:
         c = key.choice(STYLE.get('pal', PAL).get(s, PAL[STONE])); k = key.uniform(.86, 1.1); c = [min(225, v * k) for v in c]
     if s == ESB: c = (188, 178, 160)
     r['s'], r['c'], r['seed'] = s, [int(v) for v in c], (key.randrange(256), key.randrange(256))
+    v = colour(t.get('building:colour')); look = LOOK.get(o['id']) or LOOK.get(r['id']) or next((q for a, q in LOOK.items() if isinstance(a, tuple) and r['p'].centroid.distance(Point(a[:2])) < a[2]), None)
+    if v and s == GLASS and mat not in ('glass', 'metal') and sum(v) > 420 and H < 270: s = STONE if v[0] > v[2]+9 else MODERN; r['s'], r['c'] = s, [int(q) for q in v]       # nobody paints glass beige
+    if look: r['s'], r['c'] = look[0], list(look[1])
+    if t.get('building') in ('houseboat', 'boat') or t.get('floating') == 'yes': r['h'] = 3.6+r['seed'][0]/255*1.6; r['home'] = True; r['s'], r['c'] = MODERN, [(214, 206, 190), (92, 70, 54), (70, 84, 96), (120, 52, 44), (196, 198, 196)][r['seed'][1] % 5]
     if CITY == 'dubai' and r['part'] and r['h'] > 60 and r['p'].centroid.distance(Point(-22, 2.6)) < 75: r['burj'] = True; r['s'], r['c'], r['seed'] = GLASS, [104, 120, 136], (96, 200)      # surveyed tier by tier; the spire is a Blender model
     if not STYLE.get('deco', True) and s == STONE: r['seed'] = (r['seed'][0] % 136, r['seed'][1])      # the shader gives stone above 140 art deco piers
     if not NYC and r.get('guess') and area < 170 and H < 14: r['home'] = True       # no shopfront
 
+twin = STRtree([r['p'] for r in B]); gone = set()        # the same outline mapped more than once: only the tallest is built
+for i, r in enumerate(B):
+    for j in twin.query(r['p'], 'intersects'):
+        q = B[j]
+        if j != i and j not in gone and r['h'] <= q['h'] and r['mn'] >= q['mn'] and (r['h'] < q['h'] or r['mn'] > q['mn'] or i > j) and abs(r['p'].area-q['p'].area) < .03*q['p'].area and r['p'].intersection(q['p']).area > .97*r['p'].area: gone.add(i); break
+print('mapped twice', len(gone)); B = [r for i, r in enumerate(B) if i not in gone]
 for l in CFG['landmark']:       # other monuments with a model of their own: the mapped parts stay as obstacles on the ground (wind, trees, lamps), but are not drawn
     if 'replaces' not in l: continue
-    c = Point(l['at'][0], -l['at'][2]); own = [r for r in B if r['id'] in l.get('drop', ()) or r['p'].centroid.distance(c) < l['replaces'] and r['id'] not in l.get('keep', ())]; most = l.get('solid', 400); B = [r for r in B if r not in own or r['mn'] < 3 and r['h'] > 4 and r['p'].area < most]
+    c = Point(l['at'][0], -l['at'][2]); own = [r for r in B if r['id'] in l.get('drop', ()) or r['p'].centroid.distance(c) < l['replaces'] and r['id'] not in l.get('keep', ()) and r['mn'] >= l.get('above', -1)]; most = l.get('solid', 400); B = [r for r in B if r not in own or r['mn'] < 3 and r['h'] > 4 and r['p'].area < most]
     for r in own: r['model'] = True; r['h'] = max(x['h'] for x in own) if most == 400 else r['h']
     print(l['model'], 'replaces', [(round(r['p'].area), r['mn']) for r in own], 'kept', sum(1 for r in B if r.get('model')))
 for l in CFG['landmark']:       # `pads`: ground the model itself stands on, [x0, y0, x1, y1, height] along its own axes
@@ -670,12 +684,13 @@ for e in osm:
     if e['type'] != 'node': continue
     x, n = P(e); t = e['tags']
     if t.get('natural') == 'tree' and not Rp.contains(Point(x, n)): props['tree'].append((x, .16, -n, rng.uniform(0, 6.28), *([rng.uniform(.7, 1.25)]*3)))
+import streetlife as SL
 for g in polys(green):
     if g.area < 300: continue
     x0, y0, x1, y1 = g.bounds
     for _ in range(int(g.area/75)):
         q = Point(rng.uniform(x0, x1), rng.uniform(y0, y1))
-        if g.contains(q): props['tree'].append((q.x, .2, -q.y, rng.uniform(0, 6.28), *([rng.uniform(.8, 1.5)]*3)))
+        if g.contains(q) and not SL.on_lawn(CITY, q.x, q.y): props['tree'].append((q.x, .2, -q.y, rng.uniform(0, 6.28), *([rng.uniform(.8, 1.5)]*3)))
 for p in isec:   # signal masts on two opposite corners
     j = rtree.nearest(p); r = big[j]
     for sx, sn in ((1, 1), (-1, -1)):
@@ -705,7 +720,6 @@ if STYLE.get('signs'):      # vertical signs, stacked up the corners of the smal
 props['lamp'] = [q for q in props['lamp'] if not len(btree.query(Point(q[0], -q[2]), 'within'))]
 
 # ---------------------------------------------------------------- life in the streets
-import streetlife as SL
 key = random.Random(17); solid_ = [r['p'] for r in B if r['mn'] < 3]; ppl = clip.buffer(-12).intersection(land.buffer(-1)); pplp = shapely.prepared.prep(ppl)
 tramway = [[P(g) for g in e['geometry']] for e in osm if e['type'] == 'way' and e.get('tags', {}).get('railway') == 'tram' and e['tags'].get('service') != 'yard' and e['tags'].get('tunnel') != 'yes' and len(e['geometry']) > 1]
 halts = lambda k, v: [Point(P(e)) for e in life if e['type'] == 'node' and e['tags'].get(k) == v]
@@ -727,9 +741,23 @@ for t in traffic:       # where buses pull in: stops on the kerb side of a lane
         if 30 < s < l.length-30 and d > 0: t['bus'].append(round(s, 1))
     t['bus'] = [s for i, s in enumerate(sorted(t['bus'])) if i == 0 or s - sorted(t['bus'])[i-1] > 40]; nb += len(t['bus'])
 print('bus stops on lanes', nb, 'on', sum(1 for t in traffic if t['bus']), 'of', len(traffic), 'paths')
+if CITY == 'helsinki':       # ploughed snow along the kerbs, with gaps where people cross and trams stop
+    k = random.Random(23); gap = STRtree([Point(P(e)) for e in osm if e['type'] == 'node' and e.get('tags', {}).get('highway') in ('crossing', 'traffic_signals')]+bstop+tstop+isec); props['bank'] = []
+    for g in polys(R):
+        for ring in (g.exterior, *g.interiors):
+            q = k.uniform(0, 3)
+            while q < ring.length-2:
+                c, a, b = [np.array(ring.interpolate(q+d).coords[0]) for d in (0, -1.9, 1.9)]; f = b-a; L = math.hypot(*f); q += 3.7
+                if L < 3.7 or k.random() < .10: continue
+                f /= L; m = np.array([f[1], -f[0]]); m = m if not Rp.contains(Point(*(c+m*.8))) else -m; p = c+m*.42
+                if not ppl.contains(Point(*p)) or len(gap.query(Point(*p), 'dwithin', 5.5)) or len(btree.query(Point(*p), 'dwithin', 1.5)) or near_track((p[0], 0, -p[1]), 1.9) or Rp.contains(Point(*(c+m*2.4))): continue
+                z = k.uniform(.75, 1.2); props['bank'].append((p[0], .1, -p[1], math.atan2(f[1], f[0])+(math.pi if k.random() < .5 else 0), 1, z, k.uniform(.8, 1.1)))
+    print('banks of snow', len(props['bank']))
 seats = SL.terraces(CITY, [(P(e), e['tags'].get('outdoor_seating')) for e in life if e['type'] == 'node' and 'amenity' in e['tags'] and clip.contains(Point(P(e)))], [g for e in life if e['type'] == 'way' and (g := poly_of(e)) is not None and clip.contains(g)], B, btree, roadway, clip.intersection(land),
     lambda p: big[rtree.nearest(Point(p))]['l'].distance(Point(p)), props); props.update(seats)
 foot = [LineString([P(g) for g in e['geometry']]) for e in osm if e['type'] == 'way' and e.get('tags', {}).get('highway') in ('footway', 'pedestrian', 'path') and e['tags'].get('footway') not in ('sidewalk', 'crossing') and e['tags'].get('tunnel') != 'yes' and e['tags'].get('area') != 'yes' and num(e['tags'].get('layer'), 0) == 0 and len(e['geometry']) > 1]
+props['lamp'] += SL.park_lamps(green, foot, props['tree'], lambda q: pplp.contains(Point(q)) and not len(btree.query(Point(q), 'dwithin', 1)) and not Rp.contains(Point(q)))
+props.update(SL.evening(CITY, green, roadway, clip.intersection(land), btree, props, [q for q in wet if q.contains(Point(202, -165))] if CITY == 'dubai' else ()))
 Rw = shapely.prepared.prep(roadway); blocks = [q for q in polys(ppl.difference(roadway)) if q.area > 250]
 walks = SL.walks(blocks, solid_, foot, lambda p: pplp.contains(Point(p)) and not Rw.contains(Point(p)))
 print({k: len(v) for k, v in props.items()})

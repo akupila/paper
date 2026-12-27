@@ -97,7 +97,7 @@ def walks(blocks, buildings, paths, water_ok, seed=3):
 LIKELY = dict(nyc=.30, tokyo=.14, paris=.80, dubai=.55, helsinki=.45)
 def terraces(city, nodes, areas, B, btree, road, land, busy, props):
     """Tables in front of the cafes and bars on the map, as deep as the pavement allows, and on the squares marked for them. Returns the props: tables, guests, awnings, parasols."""
-    k = random.Random(21); out = dict(cafe2=[], cafe4=[], guest=[], parasol=[], awning=[]); keep = shapely.prepared.prep(road.buffer(1.7)); land_ = shapely.prepared.prep(land.buffer(-1)); taken = {}; n = 0
+    k = random.Random(21); k2 = random.Random(22); out = dict(stand=[], cafe2=[], cafe4=[], guest=[], parasol=[], awning=[]); keep = shapely.prepared.prep(road.buffer(1.7)); land_ = shapely.prepared.prep(land.buffer(-1)); taken = {}; n = 0
     things = STRtree([Point(q[0], -q[2]) for a in ('tree', 'lamp', 'signal', 'shelter') for q in props.get(a, ())])
     def free(p, r=.95):
         q = Point(p)
@@ -129,6 +129,11 @@ def terraces(city, nodes, areas, B, btree, road, land, busy, props):
                 p_ = a+u*(s0+(j+.5)*w/m)+nr*(1.05+r*1.95)
                 if free(p_): table(p_, math.atan2(u[1], u[0]) if r or city != 'paris' else math.atan2(u[1], u[0]), r > 0 and k.random() < .5, full); set_ += 1
         if not set_: continue
+        if k2.random() < .45:      # friends standing with a drink beside the tables
+            c = a+u*(s0+w+1.6 if k2.random() < .5 else s0-1.6)+nr*k2.uniform(1.3, 2.6)
+            for i in range(k2.choice((2, 3, 3, 4))):
+                t = 2.2*i+k2.random(); q = c+np.array([math.cos(t), math.sin(t)])*k2.uniform(.5, .75)
+                if free(q, .35): out['stand'].append((q[0], .16, -q[1], t+math.pi, 1, k2.uniform(.95, 1.05), 1))
         n += 1; ang = math.atan2(nr[1], nr[0])
         if city in ('paris', 'nyc') or rows == 1 and k.random() < .5:
             for j in range(max(1, int(w/3.1))): q = a+u*(s0+(j+.5)*3.1)+nr*.03; out['awning'].append((q[0], .16, -q[1], ang, 1, tone, 1))
@@ -166,3 +171,94 @@ def shelters(points, lines, road, land, btree, k, side):
             if not R.contains(Point(w)) and G.contains(Point(w)) and not len(btree.query(Point(w), 'dwithin', .35)): wait.append((w[0], .16, -w[1], math.atan2(-n[1], -n[0])+k.uniform(-1.1, 1.1), 1, k.uniform(.93, 1.05), 1))
         if ok: out.append((o[0], .16, -o[1], math.atan2(-n[1], -n[0])-math.pi/2, 1, 1, 1))
     return out, wait
+
+# ---------------------------------------------------------------- the summer evening
+"""Audiences: `at` the stage (x, north) and the way it faces; `front`, `back` and `wide` span the ground in front of it, `n` people. What is on where is described in scripts/events.py."""
+AXIS = (math.sqrt(.5), -math.sqrt(.5)); PARK = (math.cos(.5074), -math.sin(.5074))
+EVENTS = {
+    'helsinki': dict(at=(355, -364), face=(0, -1), front=4, back=60, wide=52, n=1500, kind='fan', keep=[(357, -404, 7.5), (355, -398, 4.5)]),
+    'paris': dict(at=(286, -288), face=AXIS, front=4, back=95, wide=46, n=2100, kind='fan', keep=[(286+AXIS[0]*34, -288+AXIS[1]*34, 4.5)]),
+    'nyc': dict(at=(142.5, 603), face=PARK, front=9, back=76, wide=46, n=620, kind='lawn', keep=[]),
+}
+"""Lawns that are open in reality: centre, direction, half length and half width."""
+LAWNS = {'paris': [(300, -300, AXIS, 330, 31), (90, -92, AXIS, 60, 24)], 'nyc': [(177, 584, PARK, 45, 29)]}
+"""Parks people head for: x0, x1, north0, north1 and how many times busier than the rest."""
+HOT = {'helsinki': [(-100, 285, -655, -565, 7), (-260, 240, -10, 455, 3), (140, 570, -1400, -970, 2)], 'paris': [(-620, -105, 60, 590, 2.2), (-195, 685, -685, 195, 1.7)], 'nyc': [(70, 290, 480, 700, 2), (-290, -80, -830, -560, 2)], 'tokyo': [(-1385, -1285, 150, 240, 4), (325, 525, 120, 292, 3)], 'dubai': [(-170, -20, -425, -245, 4)]}
+def park_lamps(green, paths, trees, ok):
+    """Low lamps along the paths in the parks, every 26 m on alternating sides."""
+    out = []; G = shapely.prepared.prep(green.buffer(3.2)); T = STRtree([Point(q[0], -q[2]) for q in trees])
+    for l in paths:
+        s = 9.0; side = 1
+        while s < l.length-4:
+            c, f = at(l, s); q = c+np.array([f[1], -f[0]])*side*2.3; s += 26; side = -side
+            if not G.contains(Point(c)) or not ok(q) or len(T.query(Point(q), 'dwithin', .6)) or any(math.dist(q, (o[0], -o[2])) < 17 for o in out[-400:]): continue
+            out.append((q[0], .16, -q[1], math.atan2(-side*-f[0], -side*f[1]), .5, .5, .5))
+    print('park lamps', len(out)); return out
+def on_lawn(city, x, n):
+    return any(abs((x-a)*d[0]+(n-b)*d[1]) < L and abs((x-a)*d[1]-(n-b)*d[0]) < W for a, b, d, L, W in LAWNS.get(city, ()))
+def evening(city, green, road, land, btree, props, lakes=()):
+    """Picnics in the parks, and the audience of whatever is on. Heights: grass at .22, pavement at .16."""
+    k = random.Random(31); out = dict(lawn=[], picnic=[], fan=[], sat=[], jet=[]); stand = []; R = shapely.prepared.prep(road.buffer(.8)); G = shapely.prepared.prep(green.buffer(-.4)); land_ = shapely.prepared.prep(land.buffer(-.5))
+    solid = STRtree([Point(q[0], -q[2]) for a in ('tree', 'lamp', 'signal', 'shelter') for q in props.get(a, ())]); ev = EVENTS.get(city); taken = {}
+    clear = lambda p, r=.7: not R.contains(Point(p)) and land_.contains(Point(p)) and not len(btree.query(Point(p), 'dwithin', .7)) and not len(solid.query(Point(p), 'dwithin', r))
+    def place(kind, p, z, a, s=None): s = s or k.uniform(.94, 1.06); kind.append((p[0], z, -p[1], a, s, s, s))
+    def room(p, d):
+        c = (int(p[0]//1), int(p[1]//1))
+        if any(math.dist(p, o) < d for i in (-1, 0, 1) for j in (-1, 0, 1) for o in taken.get((c[0]+i, c[1]+j), ())): return False
+        taken.setdefault(c, []).append(tuple(p)); return True
+    def group(c, look=None, sizes=(2, 2, 3, 3, 4, 5)):
+        """A blanket with friends around it, talking or facing `look`."""
+        t0 = k.random()*math.tau; m = k.choice(sizes); place(out['picnic'], c, .235, t0, 1.0)
+        for i in range(m):
+            t = t0+math.tau*i/m+k.uniform(-.25, .25); d = k.uniform(.75, 1.05); p = np.array(c)+np.array([math.cos(t), math.sin(t)])*d; a = t+math.pi if look is None else math.atan2(look[1]-p[1], look[0]-p[0]); place(out['lawn'], p, .22, a+k.uniform(-.35, .35))
+    if ev:
+        S = np.array(ev['at'], float); f = np.array(ev['face']); u = np.array([f[1], -f[0]]); tries = 0; got = 0
+        while got < ev['n'] and tries < ev['n']*14:
+            tries += 1; d = ev['front']+(ev['back']-ev['front'])*k.random()**1.5; w = ev['wide']/2*min(1, .55+d/40); s = k.uniform(-w, w); p = S+f*d+u*s
+            if any(math.dist(p, q[:2]) < q[2] for q in ev['keep']): continue
+            a = math.atan2(*(S-f*3-p)[::-1])+k.gauss(0, .10)
+            if ev['kind'] == 'fan':
+                if clear(p, .6) and room(p, .52+d*.007): place(out['fan'], p, .24 if G.contains(Point(p)) else .17, a); got += 1
+            elif G.contains(Point(p)) and clear(p, 1.3) and room(p, .85):
+                place(out['lawn'], p, .22, a); got += 1
+                if k.random() < .14: place(out['picnic'], p+f*.2, .235, a, 1.0)
+        print('audience', got)
+        if ev['kind'] == 'fan':       # the band: singer, guitars, keys, drummer
+            for x, y, z in ((0, 2.2, 1.6), (-4.4, 2.2, 1.6), (4.4, 2.2, 1.6), (3.2, 4.95, 1.6), (0, 8.35, 2.1)): stand.append((*(lambda q: (q[0], z, -q[1]))(S-f*(y-0)+u*x), math.atan2(f[1], f[0]), 1.03, 1.03, 1.03))
+    if city == 'helsinki':       # the great steps make a grandstand: 46 of them from the terrace down to the square
+        c, s = math.cos(-.054), math.sin(-.054)
+        for _ in range(420):
+            i = k.randrange(3, 38); x = k.uniform(-31, 29); y = -40.03-17/46*(i+.4); p = (349+x*c-y*s, -286.4+x*s+y*c)
+            if room(p, .62): out['sat'].append((p[0], 7.8*(1-i/46)-.46, -p[1], -math.pi/2-.054+k.gauss(0, .15), 1, 1, 1))
+    if city == 'tokyo':       # two rings around the drums, and people at the stalls
+        C = np.array((342., -139.)); c_, s_ = math.cos(-.122), math.sin(-.122)
+        for r, n in ((5.6, 24), (8.2, 36), (10.9, 46), (13.4, 52)):
+            for i in range(n):
+                t = math.tau*(i+k.uniform(-.2, .2))/n; p = C+np.array([math.cos(t), math.sin(t)])*(r+k.uniform(-.3, .3))
+                if clear(p, .6): place(out['fan'], p, .17, t+math.pi/2+k.gauss(0, .12))
+        for _ in range(420):
+            s = k.choice((-1, 1)); x, y = k.uniform(-29, 23), s*(k.uniform(19.5, 23.6) if k.random() < .8 else k.uniform(15, 19.5)); p = C+np.array([x*c_-y*s_, x*s_+y*c_])
+            if clear(p, .6) and room(p, .62): place(stand, p, .17, s*math.pi/2-.122+k.gauss(0, .7))
+    if len(lakes):       # Dubai: jets along the great arc and in rings, and everybody at the water's edge
+        L = max(lakes, key=lambda q: q.area); ring = L.buffer(-24); ring = max(ring.geoms, key=lambda q: q.area) if hasattr(ring, 'geoms') else ring; C = np.array(ring.centroid.coords[0]); line = ring.exterior; m = int(line.length/3.2)
+        for i in range(m): q = line.interpolate(line.length*i/m); out['jet'].append((q.x, 0, -q.y, i/m*math.tau, 1, 0, 1))
+        c = np.array(L.buffer(-30).representative_point().coords[0]); far = max((L.distance(Point(0, 0)), 1))
+        for r, n, z in ((13, 22, 1), (6, 10, 2)):
+            for i in range(n):
+                t = math.tau*i/n; q = c+np.array([math.cos(t), math.sin(t)])*r
+                if L.contains(Point(q)): out['jet'].append((q[0], 0, -q[1], t, 1, z, 1))
+        for g in (L.exterior, *L.interiors):
+            for i in range(int(g.length/.8)):
+                q = g.interpolate(i*.8); 
+                if q.distance(ring) > 95 or k.random() > .62: continue
+                j = g.interpolate(i*.8+.4); t = math.atan2(j.y-q.y, j.x-q.x); nx = np.array([math.sin(t), -math.cos(t)]); nx = nx if not L.contains(Point(q.x+nx[0]*.5, q.y+nx[1]*.5)) else -nx; o = 1.0+abs(k.gauss(0, 1.1)); p = np.array([q.x, q.y])+nx*o
+                if clear(p, .6) and room(p, .5): place(stand, p, .24 if G.contains(Point(p)) else .17, math.atan2(C[1]-p[1], C[0]-p[0])+k.gauss(0, .3))
+        print('jets', len(out['jet']))
+    rate = dict(nyc=.42, paris=.30, helsinki=.16, tokyo=.05, dubai=.10)[city]/100; near = lambda p: ev and math.dist(p, ev['at']) < ev['back']+22
+    for g in (green.geoms if hasattr(green, 'geoms') else [green]):
+        if g.area < 260: continue
+        x0, y0, x1, y1 = g.bounds; c = g.centroid; hot = next((q[4] for q in HOT.get(city, ()) if q[0] < c.x < q[1] and q[2] < c.y < q[3]), 1); want = int((x1-x0)*(y1-y0)*rate*hot*min(1, 9000/g.area)**.35+k.random())
+        for _ in range(want):
+            p = (k.uniform(x0, x1), k.uniform(y0, y1))
+            if G.contains(Point(p)) and not near(p) and clear(p, 1.9) and room(p, .98) and all(math.dist(p, (q[0], -q[2])) > 3 for q in out['picnic'][-60:]): group(p)
+    out['stand'] = props.get('stand', [])+stand; print('evening', {a: len(b) for a, b in out.items()}); return out

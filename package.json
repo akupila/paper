@@ -7,8 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
-    "assets:fetch": "bash scripts/fetch_osm.sh && uv run scripts/fetch_textures.py",
-    "assets:build": "mkdir -p data/world public/world public/tex && uv run scripts/pack_textures.py && \"$BLENDER\" --background --python scripts/build_models.py && for c in nyc tokyo paris dubai helsinki; do uv run scripts/build_city.py $c || exit 1; [ $c = nyc ] || \"$BLENDER\" --background --python scripts/build_landmarks.py -- $c || exit 1; done && pnpm assets:pack",
+    "assets:fetch": "bash scripts/fetch_osm.sh && uv run scripts/fetch_textures.py && python3 scripts/fetch_people.py",
+    "assets:build": "mkdir -p data/world public/world public/tex && uv run scripts/pack_textures.py && \"$BLENDER\" --background --python scripts/build_models.py && \"$BLENDER\" --background --python scripts/crowd.py && for c in nyc tokyo paris dubai helsinki; do uv run scripts/build_city.py $c || exit 1; \"$BLENDER\" --background --python scripts/build_landmarks.py -- $c || exit 1; done && pnpm assets:pack",
     "assets:pack": "node scripts/pack.mjs && uv run scripts/pack_images.py",
     "assets:wind": "for c in nyc tokyo paris dubai helsinki; do node scripts/bake_wind.mjs $c || exit 1; done && node scripts/pack.mjs"
   },

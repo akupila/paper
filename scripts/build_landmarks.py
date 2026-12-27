@@ -251,7 +251,9 @@ def dubai():
     for i in range(3): palm(f'tree{i}', 5+i*7, 34, 13, True, 9); palm(f'treefar{i}', 5+i*7, 13, 4, False, 4)
 def helsinki():
     import helsinki as H; H.build()
-globals()[CITY]()
-import transit; transit.bus(CITY)          # takes the place of New York's
+globals().get(CITY, lambda: None)()
+import monuments, events; [f() for m in (monuments, events) for f in getattr(m, CITY.upper(), [])]
+import transit
+if CITY != "nyc": transit.bus(CITY)          # takes the place of New York's, which is among the shared models
 if CITY == 'dubai': transit.metro()
 save(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data', 'world', CITY, 'models'))

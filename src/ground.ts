@@ -8,7 +8,7 @@ import { reflectCity, irradiance, heightAt, albedoTex, mapUV } from './gi'
 import { skyRadiance } from './sky'
 import { withMirror } from './mirror'
 import { CITY, GRID } from './city'
-import { WX } from './weather'
+import { WX, DEEP } from './weather'
 import { snowAlbedo, snowNormal, grain } from './snow'
 const { Fn, vec2, vec3, float, int, attribute, varying, positionWorld, If, floor, fract, max, abs, clamp, mix, select, smoothstep, dot, normalize, round, pow, exp, step, min, length, dFdx, dFdy, wgslFn } = T
 const [ASPH, SIDE, GRASS, PAINT, , CURB, YELLOW, LAND, STEEL, BALLAST] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -41,7 +41,7 @@ export function groundMaterial(far = false) {
       const g = vnoise(xz.mul(9)).mul(0.5).add(vnoise(xz.mul(23)).mul(0.5)), oil = smoothstep(0.35, 0.7, vnoise(xz.mul(0.35))).mul(0.35), a = mix(vec3(0.085, 0.072, 0.062), vec3(0.20, 0.18, 0.165), g).mul(float(1).sub(oil)).mul(big.mul(0.5).add(0.75)), s = WX.snow ? smoothstep(0.30, 0.52, vnoise(xz.mul(1.1)).mul(0.6).add(vnoise(xz.mul(4)).mul(0.4))) : float(0)
       col.assign(shade({ n: normalize(vec3(vnoise(xz.mul(11)).sub(0.5).mul(0.7), 1, vnoise(xz.mul(11).add(9)).sub(0.5).mul(0.7))), ng: up, albedo: mix(a.mul(WX.wet ? 0.7 : 1), snowAlbedo(xz), s), rough: WX.wet ? 0.55 : 0.9 }))
     }).ElseIf(kind.equal(GRASS), () => {
-      if (WX.snow) { col.assign(shade({ n: snowNormal(up, xz, grain(dist)), ng: up, albedo: mix(vec3(0.20, 0.19, 0.11), snowAlbedo(xz), smoothstep(0.10, 0.24, vnoise(xz.mul(2.3)).mul(0.5).add(vnoise(xz.mul(0.2)).mul(0.5)))), rough: 0.9 })); return }
+      if (WX.snow) { col.assign(shade({ n: snowNormal(up, xz, grain(dist)), ng: up, albedo: mix(vec3(0.20, 0.19, 0.11), snowAlbedo(xz), DEEP ? float(1) : smoothstep(0.10, 0.24, vnoise(xz.mul(2.3)).mul(0.5).add(vnoise(xz.mul(0.2)).mul(0.5)))), rough: 0.9 })); return }
       const d = detail(xz.div(2.6), int(LAYER.grass)).div(4), d2 = detail(xz.div(9.1).add(0.3), int(LAYER.grass)).div(4), r = nrm(xz.div(2.6), int(LAYER.grass))
       const leaves = smoothstep(0.5, 0.75, vnoise(xz.mul(0.35)).mul(0.6).add(vnoise(xz.mul(3.1)).mul(0.4)))
       col.assign(shade({ n: normalize(vec3(r.x, 1, r.y.negate())), ng: up, albedo: mix(d.mul(0.6).add(d2.mul(0.5)), vec3(0.30, 0.15, 0.03).mul(d.y.mul(4).add(0.3)), leaves.mul(0.6 * LEAVES)).mul(WX.trees === 'summer' ? vec3(0.50, 1.05, 0.50) : WX.trees === 'bare' && CITY.leaves ? vec3(1.0, 0.92, 0.78) : vec3(1)), rough: 0.95 }))
@@ -51,8 +51,14 @@ export function groundMaterial(far = false) {
       const joint = smoothstep(float(0.488).sub(fw), 0.496, max(e.x, e.y)).mul(clamp(float(0.05).div(fw), 0, 1)), r = nrm(xz.div(2.1), int(LAYER.concrete))
       const gum = smoothstep(0.80, 0.84, vnoise(xz.mul(5.5))).mul(0.25)
       const a = vec3(0.33, 0.31, 0.285).mul(hash12(c).mul(0.22).add(0.86)).mul(detail(xz.div(2.1), int(LAYER.concrete)).mul(0.55).add(0.45)).mul(big.mul(0.5).add(0.7)).mul(float(1).sub(joint.mul(0.55))).mul(float(1).sub(gum))
+      const under = vec3(a).toVar()
       if (WX.snow) {      // trodden to grey where people walk, untouched along the walls
         const s = smoothstep(0.34, 0.56, vnoise(xz.mul(0.30)).mul(0.55).add(vnoise(xz.mul(1.9)).mul(0.45))).toVar(), top = step(0.5, n.y)
+        if (DEEP) {       // packed hard and strewn with grit where people walk, dented by their boots, loose snow beside it
+          const steps = vnoise(xz.mul(3.4)).mul(0.6).add(vnoise(xz.mul(7.9)).mul(0.4)), fine = grain(dist), grit = step(0.80, vnoise(xz.mul(38))).mul(fine).mul(float(1).sub(s)), packed = vec3(0.56, 0.565, 0.58).mul(steps.mul(0.30).add(0.82)).mul(mix(vec3(1), vec3(0.45, 0.38, 0.30), grit.mul(0.8)))
+          const dent = vec3(vnoise(xz.mul(3.4).add(0.7)).sub(vnoise(xz.mul(3.4))), 0, vnoise(xz.mul(3.4).add(23)).sub(0.5)).mul(0.5)
+          under.assign(mix(packed, snowAlbedo(xz), s).mul(0.55)); col.assign(shade({ n: normalize(mix(n, snowNormal(n, xz, fine).add(dent.mul(float(1).sub(s))), top)), ng: n, albedo: mix(vec3(0.62, 0.64, 0.68), mix(packed, snowAlbedo(xz), s), top), rough: 0.92 }))
+        } else
         col.assign(shade({ n: normalize(mix(n, snowNormal(n, xz, grain(dist)), top)), ng: n, albedo: mix(a.mul(0.7), mix(vec3(0.40, 0.42, 0.45), snowAlbedo(xz), s), mix(0.35, mix(0.80, 1, s), top)), rough: 0.85 }))
       } else if (!WX.wet) col.assign(shade({ n: normalize(vec3(r.x.mul(0.35), 1, r.y.mul(-0.35)).mul(vec3(1, step(0.5, n.y), 1)).add(n)), ng: n, albedo: select(kind.equal(CURB), a.mul(0.75), a), rough: 0.88 }))
       const { pool, wet } = rain(xz.add(70), joint), nn = select(kind.equal(CURB), n, normalize(vec3(r.x.mul(mix(0.3, 0.03, pool)), 1, r.y.mul(mix(-0.3, -0.03, pool))))).toVar(), V = viewDir(), F = float(0.02).add(float(0.98).mul(pow(float(1).sub(max(dot(nn, V), 0.02)), 5)))
@@ -60,7 +66,7 @@ export function groundMaterial(far = false) {
       If(length(T.cameraPosition.sub(P)).lessThan(450), () => {          // shop windows light the pavement in front of them
         const j = ign(), spill = float(0).toVar()
         for (const [x, z] of [[GRID[0], GRID[1]], [-GRID[0], -GRID[1]], [-GRID[1], GRID[0]], [GRID[1], -GRID[0]]]) { const r = fract(j.add(x * 7.31)).mul(7).add(0.4), q = xz.add(vec2(x, z).mul(r)); spill.addAssign(step(4, heightAt(vec3(q.x, 0, q.y))).mul(step(0.2, hash12(floor(vec2(q.x.mul(GRID[0]).add(q.y.mul(GRID[1])), q.y.mul(GRID[0]).sub(q.x.mul(GRID[1]))).div(4.6))))).mul(exp(r.mul(-0.33)))) }
-        col.addAssign(a.mul(vec3(1.0, 0.62, 0.32)).mul(spill).mul(1.5 * WX.glow))
+        col.addAssign(under.mul(vec3(1.0, 0.62, 0.32)).mul(spill).mul(1.5 * WX.glow))
       })
       if (WX.wet) If(F.greaterThan(uMirror), () => { col.addAssign(reflectCity(P.add(vec3(0, 0.6, 0)), V.negate().reflect(nn), ign(), float(1)).mul(F).mul(mix(0.3, 1, pool))) })
       if (WX.wet) col.assign(withMirror(col, nn, pool, V))
@@ -71,15 +77,18 @@ export function groundMaterial(far = false) {
       const asphalt = vec3(0.062, 0.061, 0.062).mul(d.mul(0.8).add(0.2)).mul(big.mul(0.9).add(0.55)).mul(select(patch, 0.68, 1))
       const pc = select(kind.equal(YELLOW), vec3(0.62, 0.36, 0.05), vec3(0.66, 0.64, 0.60)), a = select(paint, mix(asphalt, pc, wear.mul(0.85)), asphalt)
       if (!WX.wet && !WX.snow) { col.assign(shade({ n: normalize(vec3(r.x.mul(0.5), 1, r.y.mul(-0.5))), ng: up, albedo: a.mul(1.25), rough: 0.72 })); return }
+      if (WX.snow) {      // hard frost: dry asphalt bleached by road salt, packed snow between the wheel tracks and ploughed snow along the kerb. Nothing here is wet, so nothing shines
+        const k = kerb(P).toVar(), salt = smoothstep(0.30, 0.70, vnoise(xz.mul(0.55)).mul(0.55).add(vnoise(xz.mul(3.7)).mul(0.45))), dust = smoothstep(0.42, 0.74, vnoise(xz.mul(0.27)).mul(0.55).add(vnoise(xz.mul(1.6)).mul(0.30)).add(vnoise(xz.mul(9)).mul(0.15)).add(DEEP ? 0.30 : 0)).mul(DEEP ? 0.80 : 0.62)
+        const slush = clamp(smoothstep(0.10, 0.42, k.add(vnoise(xz.mul(0.9)).sub(0.5).mul(0.22))).add(dust), 0, 1).toVar()
+        const dry = mix(a.mul(1.25), vec3(0.235, 0.24, 0.25).mul(d.x.mul(0.5).add(0.6)), salt.mul(0.38).add(0.14))
+        col.assign(shade({ n: normalize(mix(normalize(vec3(r.x.mul(0.5), 1, r.y.mul(-0.5))), snowNormal(up, xz, grain(dist)), slush)), ng: up, albedo: mix(dry, mix(vec3(...(DEEP ? [0.36, 0.355, 0.35] : [0.42, 0.435, 0.46]) as [number, number, number]), snowAlbedo(xz), smoothstep(DEEP ? 0.80 : 0.40, DEEP ? 1.05 : 0.95, slush)), slush), rough: 0.92 })); return
+      }
       // it rained a moment ago: low sun plus wet asphalt is half the picture
       const { pool, wet } = rain(xz, float(1).sub(d.x))
       const nn = normalize(vec3(r.x.mul(mix(0.22, 0.025, pool)), 1, r.y.mul(mix(-0.22, -0.025, pool)))), V = viewDir(), nv = max(dot(nn, V), 0.02), F = float(0.02).add(float(0.98).mul(pow(float(1).sub(nv), 5)))
-      // salted and driven on: dark wet lanes, thin slush, and ploughed snow along the kerb
-      const k = WX.snow ? kerb(P).toVar() : float(0), slush = WX.snow ? clamp(smoothstep(0.10, 0.42, k.add(vnoise(xz.mul(0.9)).sub(0.5).mul(0.22))).add(smoothstep(0.56, 0.72, vnoise(xz.mul(0.27)).mul(0.6).add(vnoise(xz.mul(1.6)).mul(0.4))).mul(0.42)), 0, 1).toVar() : float(0)
-      const base = shade({ n: WX.snow ? normalize(mix(nn, snowNormal(up, xz, grain(dist)), slush)) : nn, ng: up, albedo: mix(a.mul(mix(0.60, 0.42, pool)), mix(vec3(0.34, 0.35, 0.37), snowAlbedo(xz), smoothstep(0.45, 0.95, slush)), slush), rough: mix(mix(0.34, 0.09, pool), 0.85, slush) })
-      col.assign(base)
-      If(F.greaterThan(uMirror), () => { col.addAssign(reflectCity(P.add(vec3(0, 0.6, 0)), V.negate().reflect(nn), ign(), float(1)).mul(F).mul(wet).mul(float(1).sub(slush))) })
-      col.assign(mix(withMirror(col, nn, pool, V), col, slush))
+      col.assign(shade({ n: nn, ng: up, albedo: a.mul(mix(0.60, 0.42, pool)), rough: mix(0.34, 0.09, pool) }))
+      If(F.greaterThan(uMirror), () => { col.addAssign(reflectCity(P.add(vec3(0, 0.6, 0)), V.negate().reflect(nn), ign(), float(1)).mul(F).mul(wet)) })
+      col.assign(withMirror(col, nn, pool, V))
     })
     return min(col, vec3(600))
   })()

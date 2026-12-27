@@ -4,6 +4,13 @@ export type WeatherId = 'rain' | 'dusk' | 'winter'
 type RGB = [number, number, number]
 const snowCity = chosen === 'nyc' || chosen === 'paris' || chosen === 'helsinki', seaOfFog = chosen === 'dubai'
 
+/** Helsinki in winter is the morning before Christmas: still dark, with fifteen centimetres of snow and the lights on over Aleksanterinkatu. */
+const julmorgon = {
+  az: 128, el: 2.9, below: 4.0, gain: [2.2, 3.3, 7.3] as RGB, night: true, sun: [0.012, 0.014, 0.022] as RGB, disc: [0, 0, 0] as RGB, glare: [0, 0, 0] as RGB,
+  cover: [0.50, 0.74], cirrus: 0.55, cloudSun: [0.16, 0.06, 0.05] as RGB, cirrusSun: [0.75, 0.46, 0.50] as RGB, cloudLow: [0.050, 0.066, 0.105] as RGB, cloudHigh: [0.060, 0.090, 0.17] as RGB, gap: 0.62,
+  lamps: 1.5, beams: 1.5, glow: 1.7, home: 0.50, office: [0.86, 0.10], street: 0.35, low: 0.35, banks: 0.25, veil: 0.35, haze: 0.6, expo: 0.62,
+  shade: [0.86, 0.96, 1.16] as RGB, light: [1.05, 1.0, 0.93] as RGB, sat: 0.95, halation: 0.24, balance: [0.95, 1.0, 1.16] as RGB,
+}
 /** Each entry is a time of day, a sky and a state of the ground. Light, shadows and materials are baked or compiled for it at load, so none of it costs anything per frame. */
 const all = {
   /** Late October, the shower has just passed. */
@@ -30,6 +37,7 @@ const all = {
     wet: false, snow: snowCity, trees: 'bare' as 'autumn' | 'summer' | 'bare', lamps: 0, beams: 0.45, glow: 0.7, home: 0.70, office: [0.95, 0.30],
     street: 0.4, low: 0.55, banks: 0.4, veil: 0.5, sea: seaOfFog ? 1 : 0, haze: 0.55, rainbow: 0, expo: snowCity ? 0.62 : 0.56,
     shade: [0.82, 0.96, 1.20] as RGB, light: [1.03, 1.0, 0.95] as RGB, sat: 0.92, halation: 0.10, balance: [0.84, 1.0, 1.42] as RGB,
+    ...(chosen === 'helsinki' ? julmorgon : {}),
   },
 }
 export const WEATHERS = Object.keys(all) as WeatherId[]
@@ -37,12 +45,14 @@ export const weatherOf = (id: WeatherId) => all[id]
 const asked = new URLSearchParams(location.search).get('weather') as WeatherId | null
 export const weather: WeatherId = asked && WEATHERS.includes(asked) ? asked : 'rain'
 export const WX = all[weather]
+/** Snow lies 10 to 20 cm deep, and the streets are dressed for Christmas. */
+export const DEEP = weather === 'winter' && chosen === 'helsinki'
 /** Lamps and windows are what the camera would be balanced for indoors: undo most of the white balance for them, so they stay warm. */
 export const LAMP = WX.balance.map(v => Math.pow(v, -0.85)) as RGB
-/** Monuments on show; `not` lists the weathers a landmark is away in (the ferries, once the harbour is frozen). */
-type Landmark = { model: string, at: number[], yaw: number, not?: string[], far?: string, collide?: string, pads?: number[][] }
-export const LANDMARKS = (CITY.landmark as Landmark[]).filter(l => !l.not?.includes(weather)), AWAY = (CITY.landmark as Landmark[]).filter(l => l.not?.includes(weather))
+/** Monuments on show; `not` lists the weathers a landmark is away in (the ferries, once the harbour is frozen), `only` those it is there for, and the plane flies through a `ghost`. */
+type Landmark = { model: string, at: number[], yaw: number, not?: string[], only?: string[], ghost?: boolean, far?: string, collide?: string, pads?: number[][] }
+export const LANDMARKS = (CITY.landmark as Landmark[]).filter(l => !l.not?.includes(weather) && (l.only?.includes(weather) ?? true)), AWAY = (CITY.landmark as Landmark[]).filter(l => l.not?.includes(weather))
 /** Whether cafes have their tables out: on summer evenings, and in Dubai also on a winter morning. */
-export const TERRACES = WX.night || (chosen === 'dubai' && WX.morning)
+export const TERRACES = (WX.night && !WX.snow) || (chosen === 'dubai' && WX.morning)
 /** The launch deck on the side of the building that faces the sun. */
 export const DECK = WX.morning ? CITY.morning : { deck: CITY.deck, out: CITY.out, tilt: CITY.tilt }

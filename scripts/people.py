@@ -74,4 +74,27 @@ def build():
     for lo in (False, True):
         for i in range(4): walker(i, lo); sitter(i, lo)
         cafe(False, lo); cafe(True, lo)
-    shade(); stops()
+    shade(); stops(); picnic()
+def winter(i, lo):
+    """Dressed for ten degrees of frost: a padded coat to the thigh or knee, knitted hat, scarf, mittens and boots."""
+    o = K(); n = 5 if lo else 9; cl = lambda w=0: mat((.85, .85, .85), .9, CLOTH+w); lg = lambda w: mat(LEGS[(0, 1, 3, 1)[i]], .9, MATTE+w); KNIT = [mat(c, .95) for c in ((.42, .045, .035), (.62, .58, .50), (.05, .09, .20), (.30, .20, .04))]; hat, wrap = KNIT[i], KNIT[(i+1) % 4]; BOOT = (.045, .032, .024); hem = (.80, .52, .74, .60)[i]; x0, z = 0, 1.625
+    for s in (-1, 1):
+        w = .3*s; y = s*.095; o.tube((0, y, .92), (.012, y, .50), .098, .078, lg(w), n, False); o.tube((.012, y, .52), (-.008, y, .26), .072, .062, lg(w), n, False); o.tube((-.008, y, .36), (-.012, y, .06), .078, .066, mat(BOOT, .7, MATTE+w), n); o.block(-.10, .18, y-.055, y+.055, 0, .10, mat(BOOT, .7, MATTE+w))
+        w = -.2*s; o.tube((-.005, s*.215, 1.41), (-.03, s*.285, 1.14), .080, .070, cl(w), n); o.tube((-.03, s*.285, 1.14), (.08, s*.275, .92), .068, .055, cl(w), n); o.tube((.08, s*.275, .93), (.115, s*.27, .82), .046, .044, mat((.06, .06, .07) if i % 2 else (.40, .05, .04), .95, MATTE+w), n)
+    oval(o, [(hem, .185, .235, 0), (.92, .165, .215, 0), (1.05, .150, .205, 0), (1.22, .165, .220, .004), (1.38, .150, .232, 0), (1.47, .095, .155, -.005), (1.52, .070, .080, -.005)], cl(), n)
+    if not lo: [oval(o, [(q, .158 if q > 1 else .176, .214 if q > 1 else .226, 0), (q+.018, .172 if q > 1 else .190, .230 if q > 1 else .240, 0), (q+.036, .158 if q > 1 else .176, .214 if q > 1 else .226, 0)], cl(), n) for q in (.98, 1.12, 1.26)]        # quilting
+    head(o, i, 0, z, i in (1, 3), n); oval(o, [(z+.030, .108, .092, -.012), (z+.085, .104, .090, -.015), (z+.150, .062, .055, -.020), (z+.178, .02, .02, -.02)], hat, n)
+    if i in (0, 3): oval(o, [(z+.165, .012, .012, -.02), (z+.205, .042, .042, -.02), (z+.245, .012, .012, -.02)], hat, 5 if lo else 7)
+    oval(o, [(1.465, .115, .120, .008), (1.515, .118, .118, .012), (1.555, .085, .088, .014)], wrap, n); o.block(.13, .165, .02, .10, 1.10, 1.50, wrap) if not lo else None
+    if i == 2: o.block(-.34, -.15, -.15, .15, 1.00, 1.46, mat((.03, .05, .07), .8))
+    if i == 1: o.block(-.02, .26, .30, .37, .42, .70, mat((.40, .05, .04), .6)); o.tube((.11, .335, .82), (.11, .335, .70), .012, .012, mat(SHOE, .6), 4, False)
+    o.finish(f'walk{i}w'+('lo' if lo else ''))
+def picnic():
+    """A blanket on the grass with a basket, bottles and something to eat."""
+    o = K(); c = mat((.9, .9, .9), .95, CLOTH); d = mat((.45, .45, .45), .95, CLOTH); W = mat((.30, .17, .07), .8)
+    for i in range(6):
+        for j in range(5): x, y = -.9+i*.3, -.75+j*.3; z = .012+.008*((i*7+j*3) % 3); o.poly([(x, y, z), (x+.3, y, z), (x+.3, y+.3, z), (x, y+.3, z)], c if (i+j) % 2 else d)
+    o.block(-.22, .18, .08, .36, .02, .24, W); o.tube((.32, -.1, .02), (.32, -.1, .22), .036, .034, mat((.03, .09, .035), .15), 8); o.tube((.32, -.1, .22), (.32, -.1, .31), .016, .014, mat((.03, .09, .035), .15), 6); o.tube((.02, -.22, .02), (.02, -.22, .045), .13, .15, mat((.7, .69, .66), .4), 12)
+    for x, y in ((.15, -.35), (-.35, -.1), (.42, .12)): o.tube((x, y, .02), (x, y, .13), .032, .038, mat((.62, .12, .08), .5), 8)
+    for x, y, q in ((-.02, -.22, (.55, .30, .10)), (.06, -.18, (.45, .05, .04)), (.02, -.28, (.55, .42, .08))): o.block(x-.035, x+.035, y-.035, y+.035, .04, .09, mat(q, .7))
+    o.finish('picnic')

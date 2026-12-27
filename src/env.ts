@@ -13,6 +13,8 @@ export const sunDir = vec3(SUN.x, SUN.y, SUN.z)
 /** Irradiance of direct sun at ground level (sky model uses 20 at the top of the atmosphere). */
 export const sunColor = vec3(...WX.sun)
 export const uTime = uniform(0)
+/** The time shown in the frame before. */
+export const uBefore = uniform(0)
 /** Wet surfaces trace reflections only where they reflect more than this share of light. Raised by the quality governor. */
 export const uMirror = uniform(0.03)
 /** Frame index, used to rotate sampling noise so temporal accumulation converges. */

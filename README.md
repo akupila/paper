@@ -8,15 +8,15 @@ Play it at https://akupila.github.io/paper/
     pnpm install
     pnpm dev            # http://localhost:5199
 
-Left and right pick a city, up and down the weather, Space or a click on the city starts; Esc returns to the menu. F toggles fullscreen. `?city=paris&weather=winter` opens one directly.
+Left and right pick a city, up and down the weather, Space or a click on the city starts; Esc returns to the menu. F toggles fullscreen, B the depth of field (only things more than 700 m away go soft in flight). `?city=paris&weather=winter` opens one directly.
 
-The weathers are Golden hour just after a shower (`rain`), Summer evening just after sunset (`dusk`) and Winter morning (`winter`), with snow in New York, Paris and Helsinki (and ice on its harbour), and low fog in Dubai.
+The weathers are Golden hour just after a shower (`rain`), Summer evening just after sunset (`dusk`) and Winter morning (`winter`), with snow in New York and Paris, the dark morning before Christmas in Helsinki (15 cm of snow, ice on the harbour, lights over Aleksanterinkatu, a market on Senate Square), and low fog in Dubai.
 
 Space launches the plane. Left/right bank, up lowers the nose, down raises it, as on a flight stick. Shift with the arrows looks around; letting go of Shift swings the camera back behind the plane. `I` swaps up and down, `R` restarts, `D` shows the debug overlay.
 
 ## Generated assets (not in git)
 
-    pnpm assets:fetch   # OpenStreetMap extracts, CC0 textures (Poly Haven, ambientCG), Noto Sans JP (OFL)
+    pnpm assets:fetch   # OpenStreetMap extracts, CC0 textures (Poly Haven, ambientCG), Noto Sans JP (OFL), people (Rocketbox, MIT; 620 MB)
     pnpm assets:build   # all cities: mesh, traffic paths, height map, Blender models; then packs them
     pnpm assets:wind    # citywide wind solve; needs `pnpm dev` running; then packs again
 
@@ -45,7 +45,10 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 
 - `replaces` (metres) and `drop` (map ids) name the mapped buildings it stands in for, `keep` spares some of them;
 - `solid` is the largest footprint among those that stays as an obstacle for wind, trees and lamps, `pads` adds plain blocks for ground the model brings along (`[x0, y0, x1, y1, height]` along the model's axes);
-- `far` names a simpler model shown beyond 480 m, `collide` one used only for collisions, `not` the weathers it is away in (the ferries leave Helsinki in winter).
+- `far` names a simpler model shown beyond 480 m, `collide` one used only for collisions, `not` the weathers it is away in (the ferries leave Helsinki in winter), `only` the ones it is there for.
+- `above` replaces only mapped parts that start above that height, `drop` lists map ids to replace; the plane flies through a `ghost`.
+
+`LOOK` in `scripts/build_city.py` sets style and colour for well-known buildings that keep their mapped shape. The models are in `scripts/helsinki.py` and `scripts/monuments.py`; `scripts/christmas.py` has Helsinki's Christmas lights, whose glow on walls and snow is computed in `src/shading.ts`.
 
 `scripts/arc.py` holds the Arc de Triomphe with its sculpture, `scripts/helsinki.py` everything in Helsinki (with the station's trains and platform roofs in `scripts/trains.py` and the two ferries in `scripts/ships.py`), `scripts/blendkit.py` the shared tools. The `FLOOD` and `CARVED` materials are weathered stone with evening floodlights, with and without visible courses of blocks. Preview a model without the game:
 
@@ -64,6 +67,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.
 - `scripts/streetlife.py`: tram and metro lines, overhead wires, stops with people waiting, terraces in front of the mapped cafes, and the ways people walk. `src/transit.ts` runs the trams (Helsinki) and the metro (Dubai), `src/people.ts` the walkers, `src/traffic.ts` cars and buses, which pull up at their stops and give way to trams.
 - `scripts/transit.py` and `scripts/people.py`: Blender models of trams, metro, each city's bus, people and cafe furniture. Terraces are out on summer evenings, in Dubai also on winter mornings.
+- Summer evenings: `scripts/crowd.py` poses scanned characters twice each at three levels of detail (1.6 MB, loaded only then), and the game sways between the poses. `scripts/streetlife.py` puts them on terraces, blankets and in audiences. `scripts/events.py` has the concert stage (Senate Square, Champ-de-Mars), the film screen in Bryant Park and the Bon dance at Zojo-ji; `src/show.ts` their moving lights and pictures and the fountains of Dubai, `src/event.ts` the light they throw.
 - `src/flight.ts`: glider dynamics and exact mesh collisions.
 - `src/plane.ts`: the plane, drawn at full resolution with multisampling on top of the upscaled city.
 - `src/upscale.ts`: temporal upscaler. The city is drawn at 60 % of the output resolution with a shifting sub-pixel offset, and the detail is gathered over many frames.
@@ -92,4 +96,4 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 
 Close other tabs running the game while measuring. Apple GPUs lower their clock under light load, so compare milliseconds from `load.mjs`, not from the others.
 
-Map data (c) OpenStreetMap contributors, ODbL.
+Map data (c) OpenStreetMap contributors, ODbL. People on summer evenings from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatar library, MIT (`public/licences/rocketbox.txt`).

@@ -6,7 +6,7 @@ from blendkit import *
 from arc import Fast, figure, fuse, place
 from mathutils import noise
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); tau = math.tau
-WHITE = mat((.90, .885, .845), .78, CARVED); CREAM = mat((.70, .66, .57), .8, CARVED); GRAN = mat((.30, .285, .27), .85, FLOOD); PINK = mat((.38, .27, .225), .85, FLOOD); GREY = mat((.40, .385, .355), .85, FLOOD); ROCK = mat((.27, .235, .215), .92); STEP = mat((.50, .48, .45), .85); RISER = mat((.20, .19, .18), .9)
+WHITE = mat((.90, .885, .845), .78, CARVED); CREAM = mat((.70, .66, .57), .8, CARVED); GRAN = mat((.30, .285, .27), .85, FLOOD); PINK = mat((.38, .27, .225), .85, FLOOD); GREY = mat((.40, .385, .355), .85, FLOOD); ROCK = mat((.27, .235, .215), .92); STEP = mat((.50, .48, .45), .85); RISER = mat((.31, .30, .285), .9)
 COPPER = mat((.255, .40, .335), .58); DARK = mat((.105, .115, .115), .5); ZINC = mat((.30, .32, .33), .5); GOLD = mat((.92, .60, .16), .24, METAL); BRONZE = mat((.10, .13, .11), .5); BRICK = mat((.37, .125, .072), .86, CARVED); BAND = mat((.52, .41, .30), .85, CARVED)
 PANE = mat((.03, .036, .042), .06, GLASS); GLOW = mat((.36, .215, .095), .5, SIGN); LAMP = mat((1.0, .70, .40), .5, SIGN); OAK = mat((.16, .085, .045), .6); IRON = mat((.05, .05, .055), .5); WOOD = mat((.42, .235, .105), .65); SNOWY = mat((.80, .80, .78), .5)
 _raw = {}
@@ -513,12 +513,13 @@ def chimney():
 ALL = [chimney, balloon, cathedral, uspenski, station, stadium, kallio, parliament, johannes, museum, temppeliaukio, finlandia, oodi, skywheel]
 def build():
     import trains, ships, transit
-    [f() for f in ALL+trains.ALL+ships.ALL+transit.ALL]
+    import christmas, people
+    [f() for f in ALL+trains.ALL+ships.ALL+transit.ALL+[christmas.joulu, christmas.banks]]; [people.winter(i, lo) for i in range(4) for lo in (False, True)]
 
 if __name__ == '__main__' and 'preview' in sys.argv:
     a = sys.argv[sys.argv.index('preview')+1:]; out, name = a[:2]; views = a[2:]
     for x in list(bpy.data.objects): bpy.data.objects.remove(x)
-    import trains, ships, transit, people; (globals().get(name) or getattr(trains, name, None) or getattr(ships, name, None) or getattr(transit, name, None) or getattr(people, name))(); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = 1100, 900
+    import trains, ships, transit, people, monuments, christmas, events; (getattr(events, name, None) or globals().get(name) or getattr(monuments, name, None) or getattr(christmas, name, None) or getattr(trains, name, None) or getattr(ships, name, None) or getattr(transit, name, None) or getattr(people, name))(); sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 24; sc.cycles.use_denoising = True; sc.render.resolution_x, sc.render.resolution_y = 1100, 900
     for ob in bpy.data.objects:
         for m in ob.data.materials:
             m.use_nodes = True; k = m['k']; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = k[3]; b.inputs['Metallic'].default_value = 1 if k[4] == METAL else 0; at = m.node_tree.nodes.new('ShaderNodeAttribute'); at.attribute_name = 'dirt'; mx = m.node_tree.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs[6].default_value = (*list(k[:3]), 1); mx.inputs[7].default_value = (*[v*.25 for v in k[:3]], 1); m.node_tree.links.new(at.outputs['Fac'], mx.inputs[0]); m.node_tree.links.new(mx.outputs[2], b.inputs['Base Color'])

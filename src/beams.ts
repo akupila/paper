@@ -40,7 +40,7 @@ export class Beams {
       T.If(vK.x.lessThan(0.5), () => { const u = vL.x; k.assign(pow(abs(dot(normalize(vN), V)), 1.6).mul(pow(float(1).sub(u), 1.5)).div(u.mul(7).add(0.5)).mul(0.42).mul(mist)) })
         .ElseIf(vK.x.lessThan(1.5), () => { const x = vL.x, w = x.mul(0.10).add(0.38), e = (s: number) => { const q = vL.y.sub(vL.z.mul(s)).div(w); return exp(q.mul(q).negate()) }; k.assign(e(1).add(e(-1)).mul(smoothstep(0.2, 3.5, x)).mul(exp(x.div(-7.5))).mul(smoothstep(30, 22, x)).mul(0.55)) })
         .Else(() => { const u = vL.x, ripple = vnoise(vW.xz.mul(vec2(5, 5))).mul(0.8).add(0.45); k.assign(exp(vL.y.mul(vL.y).mul(-4)).mul(smoothstep(0, 0.22, u)).mul(smoothstep(1, 0.25, u)).mul(ripple)) })
-      return vec4(vI.mul(k).mul(soft).mul(vec3(...LAMP)).mul(select(vK.x.greaterThan(1.5), WX.wet ? 1 : WX.snow ? 0.45 : 0, select(vK.x.lessThan(0.5), WX.beams * (0.35 + 0.65 * WX.street), WX.beams * (WX.wet ? 1 : 0.6)))), 1)
+      return vec4(vI.mul(k).mul(soft).mul(vec3(...LAMP)).mul(select(vK.x.greaterThan(1.5), WX.wet ? 1 : 0, select(vK.x.lessThan(0.5), WX.beams * (0.35 + 0.65 * WX.street), WX.beams * (WX.wet ? 1 : 0.6)))), 1)
     })()
     // three sets of buffers, used in turn: see Stream
     this.ring = [0, 1, 2].map(() => {

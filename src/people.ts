@@ -3,11 +3,11 @@ import { Stream, CLOTHES, type Models } from './props'
 import { carMap } from './shadows'
 import { detail3d } from './env'
 import { chosen } from './city'
-import { weather } from './weather'
+import { weather, DEEP } from './weather'
 import type { City } from './world'
 
 /** People per metre of pavement on an autumn afternoon. */
-const CROWD = { nyc: 0.10, tokyo: 0.09, paris: 0.07, dubai: 0.014, helsinki: 0.045 }[chosen ?? 'nyc'], BUSY = { rain: 0.8, dusk: 1, winter: chosen === 'dubai' ? 1.3 : 0.5 }[weather]
+const CROWD = { nyc: 0.10, tokyo: 0.09, paris: 0.07, dubai: 0.014, helsinki: 0.045 }[chosen ?? 'nyc'], BUSY = { rain: 0.8, dusk: 1, winter: chosen === 'dubai' ? 1.3 : DEEP ? 0.7 : 0.5 }[weather]
 const STRIDE = 1.45, REACH = 340, NEAR = 42
 
 /** People on the pavements. Where somebody is follows from the time alone, so those out of sight cost nothing. */
@@ -20,13 +20,13 @@ export function makePeople(scene: THREE.Scene, city: City, models: Models, seed 
     for (let i = 0; i < n; i++) { p[i * 2] = w[1 + i * 2] / 10; p[i * 2 + 1] = w[2 + i * 2] / 10; box.expandByPoint(v.set(p[i * 2], p[i * 2 + 1])); if (i) cum[i] = cum[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]) }
     const len = cum[n - 1], from = S.length, want = len * CROWD * BUSY, count = Math.floor(want) + (rnd() < want % 1 ? 1 : 0)
     for (let i = 0; i < count; i++) {
-      const s = rnd() * len * 2, u = (1.05 + rnd() * 0.5) * (rnd() < 0.5 ? -1 : 1), o = (rnd() - 0.5) * 1.3; S.push(s); V.push(u); side.push(o)
+      const s = rnd() * len * 2, u = (1.05 + rnd() * 0.5) * (DEEP ? 0.82 : 1) * (rnd() < 0.5 ? -1 : 1), o = (rnd() - 0.5) * 1.3; S.push(s); V.push(u); side.push(o)
       if (rnd() < 0.3) { S.push(s + 0.15); V.push(u); side.push(o > 0 ? o - 0.68 : o + 0.68) }      // couples
     }
     if (S.length > from) walks.push({ p, cum, len, loop: w[0] === 1, box, from, to: S.length })
   }
   const n = S.length, last = new Float32Array(n * 4), seen = new Int32Array(n).fill(-9), kind = Uint8Array.from({ length: n }, () => rnd() * 4), tall = Float32Array.from({ length: n }, () => 0.93 + rnd() * 0.13), col = Array.from({ length: n }, () => [...CLOTHES[Math.floor(rnd() * CLOTHES.length)], 1])
-  const near = [0, 1, 2, 3].map(i => new Stream(models[`walk${i}`], 120, 'walk', false, carMap.scene, scene, 1).name('people')), far = [0, 1, 2, 3].map(i => new Stream(models[`walk${i}lo`], 700, 'walk', false, undefined, scene, 1).name('people'))
+  const near = [0, 1, 2, 3].map(i => new Stream(models[`walk${i}${DEEP ? 'w' : ''}`], 120, 'walk', false, carMap.scene, scene, 1).name('people')), far = [0, 1, 2, 3].map(i => new Stream(models[`walk${i}${DEEP ? 'w' : ''}lo`], 700, 'walk', false, undefined, scene, 1).name('people'))
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 1.3), eye = new THREE.Vector2(), A = [0, 0], B = [0, 0], cur = [0, 0.16, 0, 0]
   const spot = (w: Walk, s: number, o: number[]) => {
     s = w.loop ? ((s % w.len) + w.len) % w.len : Math.min(w.len, Math.max(0, s)); let a = 0, b = w.cum.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (w.cum[m] <= s) a = m; else b = m }

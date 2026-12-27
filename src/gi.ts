@@ -5,7 +5,7 @@ import { skyRadiance, hazeRadiance } from './sky'
 import { citySun1, citySunC } from './shadows'
 import { hash12 } from './noise'
 import { CITY, GRID } from './city'
-import { WX, LAMP } from './weather'
+import { WX, DEEP, LAMP } from './weather'
 const { Fn, vec2, vec3, vec4, float, uint, uvec3, int, uniform, texture, texture3D, textureStore, globalId, Loop, If, Break, sqrt, dot, max, min, mix, clamp, select, step, abs, normalize, smoothstep, exp } = T
 
 /** Indirect light for the whole city: L1 spherical-harmonic radiance, traced once at load through the height field. */
@@ -82,7 +82,7 @@ export async function bakeGI(renderer: THREE.WebGPURenderer, progress: (f: numbe
         const h = p.add(d.mul(t)).toVar(), alb = texture(albedoTex, mapUV(h)).level(0).rgb.toVar()
         const roof = heightAt(h.sub(d.mul(3))).greaterThan(h.y.sub(4)).and(h.y.greaterThan(heightAt(h).sub(2.5)))
         const n = select(h.y.lessThan(1).or(roof), vec3(0, 1, 0), normalize(vec3(d.x.negate(), 0.0001, d.z.negate())))
-        if (WX.snow) alb.assign(mix(alb, vec3(0.74, 0.78, 0.84), select(n.y.greaterThan(0.5), 0.72, 0)))
+        if (WX.snow) alb.assign(mix(alb, vec3(0.74, 0.78, 0.84), select(n.y.greaterThan(0.5), DEEP ? 0.9 : 0.72, 0)))
         const bp = h.sub(d.mul(2)).add(n.mul(2)), direct = sunColor.mul(max(dot(n, sunDir), 0)).mul(citySunC(bp)).div(3.14159)
         const amb = prevVol ? (() => { const c = volUV(bp.add(n.mul(6))), v = prevVol.map(q => texture3D(q, c).level(0)); return giEval(v, n, 0.667) })() : vec3(0.22, 0.24, 0.32)
         L.assign(alb.mul(direct.add(amb)).add(select(n.y.greaterThan(0.5), vec3(0), glowMean(h))))

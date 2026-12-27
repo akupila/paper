@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu'
 import { T } from './tsl'
-import { uTime, detail3d, foot, uBias } from './env'
+import { uTime, uBefore, detail3d, foot, uBias } from './env'
 import { CITY, WORLD, chosen } from './city'
-import { WX, DECK, LANDMARKS, TERRACES, LAMP } from './weather'
-import { snowAlbedo, snowNormal, snowCover } from './snow'
+import { WX, DECK, LANDMARKS, TERRACES, LAMP, DEEP } from './weather'
+import { snowAlbedo, snowNormal, snowCover, snowCap } from './snow'
 import { foliageTex, detail, LAYER } from './textures'
 import { shade, viewDir, schlick } from './shading'
 import { reflectCity } from './gi'
@@ -27,10 +27,12 @@ export type Models = Record<string, THREE.BufferGeometry>
 export const landmarkLights: Record<string, number[]> = {}
 export const uWind = uniform(new THREE.Vector3(1, 0, 1))
 const [MATTE, PAINT, GLASS, HEAD, TAIL, METAL, LEAF, CLOTH, SIGN, FLOOD, CARVED] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-type Moving = boolean | 'walk'
+type Moving = boolean | 'walk' | 'sway'
+/** The people of a summer evening: 1.6 MB of their own, fetched when they are out. */
+const EVENING = WX.night && TERRACES
 
 export async function loadModels(): Promise<Models> {
-  const out: Models = {}, packs = await Promise.all((chosen === 'nyc' ? ['world'] : ['world', WORLD]).map(d => Pack.open<{ names: string[], lights?: Record<string, number[]> }>(`${d}/models.pak`)))      // shared props, then what only this city has
+  const out: Models = {}, packs = await Promise.all(['world', WORLD, ...(EVENING ? ['world/crowd'] : [])].map(d => Pack.open<{ names: string[], lights?: Record<string, number[]> }>(`${d}/models.pak`)))      // shared props, then what only this city has
   for (const p of packs) {
     Object.assign(landmarkLights, p.meta.lights)
     for (const k of p.meta.names) {
@@ -38,6 +40,7 @@ export async function loadModels(): Promise<Models> {
       g.setAttribute('position', a('pos', 3)); g.setAttribute('nrm3', a('nor', 3)); g.setAttribute('tint', a('col', 3)); g.setAttribute('mat2', a('mat', 2)); g.setAttribute('uv', a('uv', 2)); g.setIndex(new THREE.BufferAttribute(p.index(`${k}.idx`), 1)); out[k] = g
     }
   }
+  if (DEEP) for (const [k, d] of [['sedan', 0.15], ['suv', 0.16], ['sedanlo', 0.15], ['suvlo', 0.16], ['shelter', 0.17]] as const) out[`${k}snow`] = snowCap(out[k], d)
   return out
 }
 
@@ -49,6 +52,10 @@ function placement(moving: Moving, foliage: boolean) {
     if (moving === 'walk') {      // legs swing from the hip and arms from the shoulder; the fraction of the material code says which and how
       const m = attribute('mat2', 'vec2').x, w = m.sub(round(m)), leg = abs(w).greaterThan(0.25), a = sin(B.w).mul(T.sign(w)).mul(select(abs(w).lessThan(0.05), 0, select(leg, 0.46, 0.34))), pivot = select(leg, 0.92, 1.41), d = pivot.sub(g.y)
       b.assign(vec3(g.x.mul(cos(a)).add(d.mul(sin(a))), pivot.sub(d.mul(cos(a))).add(g.x.mul(sin(a))).add(abs(cos(B.w)).mul(0.025)), g.z))
+    }
+    if (moving === 'sway') {      // the model holds the way to a second pose; the whole part of the seed is ten times the speed in Hz
+      const way = vec3(attribute('uv', 'vec2'), attribute('mat2', 'vec2').x), at = (t: any) => { const a = t.mul(T.floor(B.w)).mul(0.62832).add(fract(B.w).mul(6.2832)); return g.add(way.mul(sin(a).add(sin(a.mul(0.37).add(fract(B.w).mul(40))).mul(0.35)).mul(0.37).add(0.5))) }
+      const w = spin(at(uTime).mul(B.xyz), A.w).add(A.xyz).toVar(); positionPrevious.assign(spin(at(uBefore).mul(B.xyz), A.w).add(A.xyz)); return w
     }
     const l = spin(b.mul(B.xyz), A.w).toVar()
     if (foliage) {                                              // trunk leans with the wind, leaves flutter
@@ -63,13 +70,13 @@ function placement(moving: Moving, foliage: boolean) {
 }
 function material(moving: Moving, foliage: boolean) {
   const m = new THREE.MeshBasicNodeMaterial({ fog: false, side: THREE.DoubleSide }); m.positionNode = placement(moving, foliage)
-  const B = varying(attribute('iB', 'vec4')), yaw = varying(attribute('iA', 'vec4').w), nl = varying(attribute('nrm3', 'vec3')), tint = varying(attribute('tint', 'vec3')), M = varying(attribute('mat2', 'vec2')), uvv = varying(attribute('uv', 'vec2')), lp = moving || foliage ? vec3(0) : varying(attribute('position', 'vec3')), bodyCol = moving || !foliage ? varying(attribute('iC', 'vec4')) : vec3(1)
+  const B = varying(attribute('iB', 'vec4')), yaw = varying(attribute('iA', 'vec4').w), nl = varying(attribute('nrm3', 'vec3')), tint = varying(attribute('tint', 'vec3')), crowd = moving === 'sway', M = crowd ? vec2(LEAF, 0.85) : varying(attribute('mat2', 'vec2')), dress = crowd ? varying(attribute('mat2', 'vec2').y) : float(0), uvv = crowd ? vec2(0) : varying(attribute('uv', 'vec2')), lp = moving || foliage ? vec3(0) : varying(attribute('position', 'vec3')), bodyCol = moving || !foliage ? varying(attribute('iC', 'vec4')) : vec3(1)
   if (foliage) m.maskNode = Fn(() => round(M.x).notEqual(LEAF).or(leafMask(uvv)))()
   m.colorNode = Fn(() => {
     const code = round(M.x).toVar(), n = normalize(spin(nl.div(max(B.xyz, 0.01)), yaw)).toVar(), col = vec3(0).toVar(), P = positionWorld, seed = B.w
     if (foliage) {
       If(code.equal(LEAF), () => {
-        if (WX.trees === 'bare') { const s = WX.snow ? smoothstep(0.52, 0.72, vnoise(P.mul(vec3(5, 5, 5)).xz.add(P.y.mul(4)))) : float(0); col.assign(shade({ n, albedo: mix(vec3(0.115, 0.09, 0.07), vec3(0.78, 0.82, 0.88), s), rough: 0.95 })); return }
+        if (WX.trees === 'bare') { const s = WX.snow ? smoothstep(DEEP ? 0.30 : 0.52, DEEP ? 0.52 : 0.72, vnoise(P.mul(vec3(5, 5, 5)).xz.add(P.y.mul(4)))) : float(0); col.assign(shade({ n, albedo: mix(vec3(0.115, 0.09, 0.07), vec3(0.78, 0.82, 0.88), s), rough: 0.95 })); return }
         const t = fract(seed.mul(7.13)), lum = texture(foliageTex, uvv).x, v = vnoise(P.xz.mul(0.9).add(P.y)).sub(0.5).mul(0.35)
         const k = clamp(t.add(v), 0, 1), c = (WX.trees === 'summer' ? mix(vec3(0.055, 0.105, 0.016), vec3(0.135, 0.185, 0.030), k) : mix(mix(vec3(0.10, 0.13, 0.018), vec3(0.46, 0.27, 0.022), smoothstep(0.05, 0.45, k)), mix(vec3(0.50, 0.17, 0.016), vec3(0.27, 0.055, 0.015), smoothstep(0.75, 1, k)), smoothstep(0.45, 0.8, k))).mul(lum.mul(lum).mul(2.2))
         const inner = smoothstep(1.5, 4.6, vec2(uvv.x, 0).length().mul(0).add(P.y.sub(0))).mul(0.45).add(0.55)
@@ -88,13 +95,13 @@ function material(moving: Moving, foliage: boolean) {
         const streak = smoothstep(0.5, 0.95, vnoise(vec2(h.mul(1.3), lp.y.mul(0.07)))).mul(0.22).mul(float(1).sub(up))
         carved.mulAssign(float(1).sub(joint.mul(plain)).mul(fract(sin(dot(id, vec2(12.99, 78.23))).mul(43758.5)).sub(0.5).mul(0.13).mul(plain).add(1)).mul(float(1).sub(streak)).mul(mix(vec3(1), vec3(0.42, 0.39, 0.36), dirt)))
       })
-      const alb = select(stone, carved, select(paint, bodyCol.rgb, select(cloth, bodyCol.rgb.mul(tint).mul(1.2), select(metal, tint.mul(0.25), select(code.equal(MATTE), tint.mul(grit), tint))))), f0 = select(metal, tint, select(glass, vec3(0.08), vec3(0.04))), gloss = paint.or(glass)
+      const alb = select(stone, carved, select(paint, bodyCol.rgb, select(cloth, bodyCol.rgb.mul(tint).mul(1.2), select(metal, tint.mul(0.25), select(code.equal(MATTE), tint.mul(grit), crowd ? mix(tint, bodyCol.rgb.mul(dot(tint, vec3(0.6, 1.4, 0.5)).add(0.35)), dress.mul(select(bodyCol.r.lessThan(0), 0, 0.85))) : tint))))), f0 = select(metal, tint, select(glass, vec3(0.08), vec3(0.04))), gloss = paint.or(glass)
       const along = select(abs(nl.x).greaterThan(abs(nl.z)), lp.z, lp.x), pool = cos(along.mul(6.2832 / 5.6)).mul(0.5).add(0.5), climb = lp.y.mul(0.09).add(0.6)
       const flood = WX.night && !moving ? mix(vec3(1), vec3(0.45), smoothstep(0.55, 0.85, tint.g)).mul(mix(0.42, 1, smoothstep(0.10, 0.34, tint.g))).mul(mix(vec3(1, 0.56, 0.22), vec3(1, 0.70, 0.40), clamp(lp.y.div(45), 0, 1)).mul(exp(lp.y.mul(-0.05)).mul(mix(1, pool, float(1).div(climb.mul(climb).add(1)))).mul(1.9).add(0.42)).mul(float(1).sub(dirt.mul(0.9))).mul(select(nn.y.greaterThan(0.5), 0.05, nn.y.mul(-0.5).add(0.62))).mul(1.5)) : vec3(0)
       const em = select(stone, carved.mul(flood), select(code.equal(HEAD), vec3(34, 28, 20).mul(max(dot(nn, V), 0.1)), select(code.equal(TAIL), vec3(3.4, 0.10, 0.05), select(code.equal(SIGN), tint.mul(3.2), vec3(0)))).mul(select(code.equal(SIGN), 1, bodyCol.a))).toVar()
-      if (!moving && WX.lamps) em.addAssign(select(bodyCol.a.greaterThan(1.5), alb.mul(vec3(1, 0.60, 0.29)).mul(vec3(...LAMP)).mul(nn.y.mul(0.35).add(0.65)).mul(0.36 * WX.lamps), vec3(0)))      // under the lamps of a terrace
+      if ((!moving || crowd) && WX.lamps) em.addAssign(alb.mul(vec3(1, 0.60, 0.29)).mul(vec3(...LAMP)).mul(nn.y.mul(0.35).add(0.65)).mul(0.36 * WX.lamps).mul(clamp(bodyCol.a.sub(1), 0, 1)))      // under the lamps of a terrace
       // the same film of rain on everything that faces up: reflective all over, a sharper mirror where it stands deeper
-      const white = WX.snow ? snowCover(nn.y, P.xz).mul(moving ? 0 : 1).mul(select(code.equal(HEAD).or(code.equal(TAIL)).or(code.equal(SIGN)).or(person), 0, 1)).toVar() : float(0)      // parked cars, railings and roof plant are snowed in; traffic has shaken it off
+      const white = WX.snow ? snowCover(nn.y, P.xz).mul(moving ? (DEEP ? smoothstep(0.90, 0.97, nn.y).mul(smoothstep(1.2, 1.5, P.y)).mul(0.85) : 0) : 1).mul(select(code.equal(HEAD).or(code.equal(TAIL)).or(code.equal(SIGN)).or(person), 0, 1)).toVar() : float(0)      // parked cars, railings and roof plant are snowed in; traffic has shaken it off, or carries a little on the roof
       const flat = WX.wet ? smoothstep(0.8, 0.97, nn.y).mul(select(gloss.or(person), 0, 1)).toVar() : float(0), deep = smoothstep(0.32, 0.72, vnoise(P.xz.mul(1.7).add(3)).mul(0.7).add(vnoise(P.xz.mul(6.1)).mul(0.3))).toVar()
       const grain = vec3(vnoise(P.xz.mul(47)).sub(0.5), 0, vnoise(P.zx.mul(47)).sub(0.5)).mul(mix(0.10, 0.012, deep)), wn = (WX.snow ? normalize(mix(nn, snowNormal(nn, P.xz, T.cameraPosition.sub(P).length().lessThan(12).select(1, 0)), white)) : normalize(nn.add(grain.mul(flat)))).toVar()
       col.assign(shade({ n: wn, ng: nn, albedo: mix(alb.mul(vnoise(P.xz.add(P.y).mul(2)).mul(0.25).add(0.85)).mul(mix(1, mix(0.50, 0.38, deep), flat)), snowAlbedo(P.xz), white), rough: mix(mix(M.y, mix(0.26, 0.09, deep), flat), 0.9, white), f0, ao: float(1).sub(dirt.mul(0.7)), spec: undefined }).add(em))
@@ -118,7 +125,7 @@ export class Batch {
   constructor(src: THREE.BufferGeometry, cap: number, moving: Moving = false, foliage = false, shadow?: THREE.Scene, visible?: THREE.Scene, order = 1) {
     const g = this.geo = new THREE.InstancedBufferGeometry(); g.index = src.index; for (const k in src.attributes) g.setAttribute(k, src.attributes[k]); this.cap = cap
     const mk = (name: string) => { const a = new Float32Array(cap * 4), b = new THREE.InstancedBufferAttribute(a, 4); g.setAttribute(name, b); return a }
-    this.A = mk('iA'); this.B = mk('iB'); this.C = foliage ? new Float32Array(0) : mk('iC'); if (moving) this.P = mk('iP'); g.instanceCount = 0
+    this.A = mk('iA'); this.B = mk('iB'); this.C = foliage ? new Float32Array(0) : mk('iC'); if (moving && moving !== 'sway') this.P = mk('iP'); g.instanceCount = 0
     this.mesh = new THREE.Mesh(g, matFor(moving, foliage, false)); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; visible?.add(this.mesh)
     if (shadow) { const s = new THREE.Mesh(g, matFor(moving, foliage, true)); s.frustumCulled = false; shadow.add(s); this.caster = s }
   }
@@ -138,8 +145,8 @@ export const BALCONY = new THREE.Vector3(...DECK.deck), BALCONY_OUT = new THREE.
 export const PAINTS = [[0.02, 0.02, 0.022], [0.55, 0.55, 0.54], [0.30, 0.31, 0.32], [0.10, 0.105, 0.11], [0.03, 0.05, 0.11], [0.20, 0.02, 0.018], [0.42, 0.40, 0.36], [0.06, 0.065, 0.07], [0.05, 0.08, 0.06]]
 /** What people wear, and what cafes put up. */
 export const CLOTHES = [[0.025, 0.027, 0.032], [0.05, 0.06, 0.09], [0.42, 0.40, 0.36], [0.60, 0.59, 0.56], [0.16, 0.025, 0.02], [0.10, 0.14, 0.22], [0.22, 0.17, 0.11], [0.055, 0.09, 0.06], [0.33, 0.22, 0.05], [0.12, 0.12, 0.125], [0.30, 0.12, 0.10], [0.14, 0.22, 0.30]]
-const AWNINGS = [[0.30, 0.02, 0.018], [0.58, 0.52, 0.42], [0.02, 0.09, 0.045], [0.02, 0.03, 0.09], [0.62, 0.60, 0.56], [0.36, 0.10, 0.02], [0.05, 0.05, 0.052], [0.58, 0.52, 0.42], [0.30, 0.02, 0.018], [0.10, 0.02, 0.03]], CHAIRS = [[0.22, 0.13, 0.06], [0.05, 0.05, 0.052], [0.34, 0.25, 0.14], [0.10, 0.03, 0.02]]
-const CELL = 90, SIGNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], PEOPLE = [0, 1, 2, 3], LITE = ['parked', 'guest', 'waiting', 'cafe2', 'cafe4']
+const AWNINGS = [[0.30, 0.02, 0.018], [0.58, 0.52, 0.42], [0.02, 0.09, 0.045], [0.02, 0.03, 0.09], [0.62, 0.60, 0.56], [0.36, 0.10, 0.02], [0.05, 0.05, 0.052], [0.58, 0.52, 0.42], [0.30, 0.02, 0.018], [0.10, 0.02, 0.03]], BLANKETS = [[0.20, 0.045, 0.04], [0.08, 0.12, 0.22], [0.34, 0.29, 0.21], [0.09, 0.15, 0.09], [0.24, 0.23, 0.22]], CHAIRS = [[0.22, 0.13, 0.06], [0.05, 0.05, 0.052], [0.34, 0.25, 0.14], [0.10, 0.03, 0.02]]
+const CELL = 90, SIGNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], PEOPLE = [0, 1, 2, 3], LITE = ['parked', 'guest', 'waiting', 'cafe2', 'cafe4'], CROWD = ['guest', 'stand', 'fan', 'lawn', 'sat']
 const h = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
 
 /** A tree for the far distance: a third of the leaf cards, enlarged to cover the same area, and only the thicker wood. Parks hold thousands of trees, and most triangles of the
@@ -160,7 +167,7 @@ function thin(g: THREE.BufferGeometry, keep = 3) {
   o.setIndex(idx.map(k => at.get(k)!)); return o
 }
 
-type Kind = { near?: string[], mid?: string[], far?: string[], split: number, split2?: number, max: number, foliage?: boolean, caps: [number, number], order?: number }
+type Kind = { near?: string[], mid?: string[], far?: string[], split: number, split2?: number, max: number, foliage?: boolean, caps: [number, number], order?: number, moving?: Moving }
 /** Static props. Lists are rebuilt only when the camera has moved a few metres. */
 export function makeProps(scene: THREE.Scene, city: City, models: Models) {
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), nb = box.attributes.position.count, fill = (v: number[]) => new THREE.BufferAttribute(new Float32Array(Array.from({ length: nb }, () => v).flat()), v.length)
@@ -182,11 +189,20 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
       parasol: { near: ['parasol'], split: 700, max: 700, caps: [1200, 0] }, awning: { near: ['awning'], split: 600, max: 600, caps: [1200, 0] },
     } : {}),
   }
+  if (EVENING) {
+    const crowd = (n: string[], max: number, near: number, far: number): Kind => ({ near: n, mid: n.map(m => `${m}mid`), far: n.map(m => `${m}lo`), split: 13, split2: 46, max, caps: [near, far], moving: 'sway' }), of = (n: string, l: number[]) => l.map(i => n + i)
+    kinds.guest = crowd(of('table', [0, 1, 2, 3, 4, 5]), 360, 80, 1500); kinds.sat = crowd(of('table', [3, 4, 5]), 420, 60, 500); kinds.fan = crowd(of('fan', [0, 1, 2, 3, 4, 5]), 900, 120, 2200); kinds.lawn = crowd(of('lawn', [0, 1, 2, 3, 4, 5]), 380, 80, 900)
+    kinds.stand = crowd([...of('stand', [0, 1, 2, 3]), ...(chosen === 'dubai' ? ['gulf0', 'gulf1', 'gulf0'] : [])], 460, 80, 1500); kinds.picnic = { near: ['picnic'], split: 260, max: 260, caps: [900, 0] }
+  }
+  if (DEEP) {
+    Object.assign(kinds.parked, { near: ['sedansnow', 'suvsnow'], mid: ['sedanlosnow', 'suvlosnow'] }); kinds.shelter.near = ['sheltersnow']; const w = (s: string) => PEOPLE.map(i => `walk${i}w${s}`); Object.assign(kinds.waiting, { near: w(''), far: w('lo') })
+    kinds.bank = { near: [0, 1, 2].map(i => `bank${i}`), far: [0, 1, 2].map(i => `bank${i}lo`), split: 55, max: 520, caps: [350, 6000] }
+  }
   const sets = Object.entries(kinds).filter(([k]) => city.props[k]?.length).map(([k, d]) => {
-    const src = city.props[k], near = d.near!.map(m => new Batch(models[m], d.caps[0], false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k)), far = (d.far ?? []).map(m => new Batch(models[m], d.caps[1], false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k === 'tree' ? 'treefar' : m))
+    const src = city.props[k], near = d.near!.map(m => new Batch(models[m], d.caps[0], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k)), far = (d.far ?? []).map(m => new Batch(models[m], d.caps[1], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k === 'tree' ? 'treefar' : m))
     // everything static goes into the baked sun map exactly once, at full detail
-    if (k !== 'vent' && k !== 'wire' && !(WX.night && LITE.includes(k) && k !== 'parked')) for (let v = 0; v < near.length; v++) { const b = new Batch(models[LITE.includes(k) ? d.far![v] : d.near![v]], src.length / 7, false, d.foliage, cityMap.scene); for (let i = 0; i < src.length / 7; i++) if (i % near.length === v) { const o = i * 7; b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i)) } b.commit() }
-    const mid = (d.mid ?? []).map(m => new Batch(models[m], k === 'tree' ? 4000 : 2500, false, d.foliage, undefined, scene, 1).name(k === 'tree' ? 'treefar' : '')), cells = new Map<number, number[]>()
+    if (!d.moving && k !== 'vent' && k !== 'wire' && k !== 'picnic' && !(WX.night && LITE.includes(k) && k !== 'parked')) for (let v = 0; v < near.length; v++) { const b = new Batch(models[LITE.includes(k) ? d.far![v] : d.near![v]], src.length / 7, false, d.foliage, cityMap.scene); for (let i = 0; i < src.length / 7; i++) if (i % near.length === v) { const o = i * 7; b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i)) } b.commit() }
+    const mid = (d.mid ?? []).map(m => new Batch(models[m], k === 'tree' ? 4000 : d.moving ? 500 : 2500, d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'tree' ? 'treefar' : '')), cells = new Map<number, number[]>()
     for (let i = 0; i < src.length / 7; i++) { const key = (Math.floor(src[i * 7] / CELL) + 64) * 128 + Math.floor(src[i * 7 + 2] / CELL) + 64; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(i) }
     const grid = [...cells.values()].map(ids => { const b = new THREE.Box3(); for (const i of ids) b.expandByPoint(new THREE.Vector3(src[i * 7], src[i * 7 + 1], src[i * 7 + 2])); b.min.subScalar(5); b.max.addScalar(12); return { ids, box: b } })
     return { src, near, mid, far, d, k, grid }
@@ -214,12 +230,16 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
           for (const i of g.ids) {
             const o = i * 7, dx = src[o] - p.x, dy = src[o + 1] - p.y, dz = src[o + 2] - p.z, q = dx * dx + dy * dy + dz * dz; if (q > m2) continue
             const b = q < s2 || !far.length ? near[i % nv] : q < s3 ? mid[i % nv] : far[i % nv]
-            if (k === 'parked') { const pc = PAINTS[Math.floor(h(i * 3 + 1) * PAINTS.length)]; c[0] = pc[0]; c[1] = pc[1]; c[2] = pc[2]; c[3] = 0.02 }
+            let seed = h(i)
+            if (d.moving) {      // own clothes or a colour from the list; how fast they move, and how much together
+              const own = h(i * 5 + 3) < 0.25, w = CLOTHES[Math.floor(h(i * 7 + 2) * CLOTHES.length)], v = i % nv; c[0] = own ? -1 : w[0] * 1.5; c[1] = w[1] * 1.5; c[2] = w[2] * 1.5; c[3] = k === 'guest' || k === 'stand' ? 2 : k === 'fan' ? 0.8 : 1.5
+              seed = k === 'fan' ? (v === 1 || v === 5 ? 20 : v === 0 || v === 3 ? 10 : 9) + seed * 0.45 : k === 'stand' ? 3 + seed : 1 + seed
+            } else if (k === 'parked') { const pc = PAINTS[Math.floor(h(i * 3 + 1) * PAINTS.length)]; c[0] = pc[0]; c[1] = pc[1]; c[2] = pc[2]; c[3] = 0.02 }
             else if (k === 'guest' || k === 'waiting') { const w = CLOTHES[Math.floor(h(i * 7 + 2) * CLOTHES.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = k === 'waiting' ? 0.8 : 2 }
             else if (k === 'parasol' || k === 'awning') { const w = AWNINGS[Math.round((src[o + 5] - 1) / 0.004) % AWNINGS.length]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = 2 }      // the height carries the house colour
-            else if (k === 'cafe2' || k === 'cafe4') { const w = CHAIRS[Math.floor(h(Math.floor(src[o] / 14) * 31 + Math.floor(src[o + 2] / 14)) * CHAIRS.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = 2 }
+            else if (k === 'cafe2' || k === 'cafe4' || k === 'picnic') { const w = (k === 'picnic' ? BLANKETS : CHAIRS)[Math.floor(h(Math.floor(src[o] / 14) * 31 + Math.floor(src[o + 2] / 14)) * CHAIRS.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = k === 'picnic' ? 1.5 : 2 }
             else c[0] = c[1] = c[2] = c[3] = 1
-            b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i), c)
+            b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], seed, c)
           }
         }
         for (const l of [near, mid, far]) for (const b of l) b.commit()
@@ -242,5 +262,5 @@ export class Stream {
 
 /** The landmark as plain world-space triangles, for collisions. */
 export function landmarkGeo(models: Models) {
-  return LANDMARKS.map(l => { const g = new THREE.BufferGeometry(); const m = models[l.collide ?? l.model]; g.setAttribute('position', m.attributes.position.clone()); g.setIndex(m.index); g.applyMatrix4(new THREE.Matrix4().makeRotationY(l.yaw).setPosition(l.at[0], l.at[1], l.at[2])); g.computeBoundingBox(); return g })
+  return LANDMARKS.filter(l => !l.ghost).map(l => { const g = new THREE.BufferGeometry(); const m = models[l.collide ?? l.model]; g.setAttribute('position', m.attributes.position.clone()); g.setIndex(m.index); g.applyMatrix4(new THREE.Matrix4().makeRotationY(l.yaw).setPosition(l.at[0], l.at[1], l.at[2])); g.computeBoundingBox(); return g })
 }

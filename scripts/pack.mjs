@@ -60,10 +60,10 @@ function wind(from, to) {
   return p.write(`${to}/wind.pak`, { size: [X, Y, Z], step: 1 / S })
 }
 
-const asked = process.argv.slice(2), all = ['shared', 'nyc', 'tokyo', 'paris', 'dubai', 'helsinki']
+const asked = process.argv.slice(2), all = ['shared', 'crowd', 'nyc', 'tokyo', 'paris', 'dubai', 'helsinki']
 for (const c of asked.length ? asked : all) {
   const from = c === 'shared' ? 'data/world' : `data/world/${c}`, to = c === 'shared' ? 'public/world' : `public/world/${c}`; mkdirSync(to, { recursive: true })
   if (existsSync(`${from}/models.bin`)) models(from, to)
-  if (c === 'shared') continue
+  if (c === 'shared' || c === 'crowd') continue
   city(from, to); if (existsSync(`${from}/wind.bin`)) wind(from, to); else console.log(`no wind for ${c} yet: node scripts/bake_wind.mjs ${c}`)
 }

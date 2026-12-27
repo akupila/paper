@@ -122,9 +122,23 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
   const eyeV = T.storage(eye.value, 'float', 1).toReadOnly().element(0)
 
   // ---- lens
-  const expo = uniform(WX.expo), exposure = expo.mul(eyeV), sunScreen = uniform(new THREE.Vector3(0.5, 0.5, 0)), aspect = uniform(1.6), speed = uniform(0)
+  const expo = uniform(WX.expo), exposure = expo.mul(eyeV), sunScreen = uniform(new THREE.Vector3(0.5, 0.5, 0)), aspect = uniform(1.6), speed = uniform(0), uSpark = uniform(1)
+  // ---- lens focus: on the balcony the plane is a hand's breadth away and the city is not; in flight the lens is stopped down, and only what is far off softens.
+  // Everything in the background blurs together, street lamps included, so each point of light opens into a disc. `lensIn` holds the picture weighted by how far out of focus it is,
+  // so that sharp things never bleed into the blur, and its mip levels stand in for the gaps between the samples: a few dozen are enough, without any noise.
+  const focus = uniform(1.5), aperture = uniform(0), nearK = uniform(1), cocAt = (uv: any) => { const d = float(1).div(focus).sub(depth.sample(uv).x.mul(20)).toVar(); return clamp(max(d, d.negate().mul(nearK)).mul(aperture), 0, 0.02) }
+  const lensIn: any = rtt(Fn(() => { const uv = T.uv(), w = clamp(cocAt(uv).div(0.0022), 0.002, 1), l = moteTex.sample(uv).rgb; return vec4(hdr.sample(uv).rgb.add(l.mul(uSpark)).min(90).mul(w), w) })(), null, null, { resolutionScale: 0.5, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+  const TAPS = 56, lens: any = rtt(Fn(() => {
+    const uv = T.uv(), c0 = cocAt(uv).toVar(), acc = vec4(0).toVar()
+    If(c0.greaterThan(0.0003), () => {
+      const lod = max(c0.mul(float(lensIn.size(0).y)).mul(Math.sqrt(Math.PI / TAPS)).mul(1.15).log2(), 0).toVar()
+      Loop({ start: int(0), end: int(TAPS), type: 'int', condition: '<' }, ({ i }: any) => { const f = float(i).add(0.5).div(TAPS), a = float(i).mul(2.399963); acc.addAssign(lensIn.sample(uv.add(vec2(a.cos().div(aspect), a.sin()).mul(f.sqrt().mul(c0)))).level(lod).mul(f.mul(0.5).add(0.75))) })      // a little brighter towards the rim, as real lenses are
+    })
+    return vec4(acc.rgb.div(max(acc.a, 1e-4)), smoothstep(0.0003, 0.0016, c0))
+  })(), null, null, { resolutionScale: 0.5, depthBuffer: false })
+
   // the exposed picture at half size, plane included: all that bloom and glare need
-  const half = rtt(Fn(() => vec4(over(hdr.sample(T.uv()).rgb, T.uv()).mul(exposure), 1))(), null, null, { resolutionScale: 0.5, depthBuffer: false })
+  const half = rtt(Fn(() => { const uv = T.uv(), c = hdr.sample(uv).rgb.toVar(); If(aperture.greaterThan(0.0001), () => { const k = lens.sample(uv).toVar(); c.assign(mix(c, k.rgb, k.a)) }); return vec4(over(c, uv).mul(exposure), 1) })(), null, null, { resolutionScale: 0.5, depthBuffer: false })
   const bl: any = bloom(half, 0.40, 0.74, 1.05); bl.smoothWidth.value = 0.6
   const bt = bl.getTextureNode(), sunVis = uniform(0), blurK = uniform(0.42), blurTaps = uniform(9, 'int')
 
@@ -143,19 +157,6 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     for (const [k, s, col] of [[-0.42, 0.9, [1, 0.55, 0.25]], [-0.85, 0.55, [0.35, 0.75, 0.6]], [-1.5, 0.45, [0.9, 0.35, 0.2]], [0.38, 0.4, [0.4, 0.5, 1]]] as [number, number, number[]][]) gh.addAssign(bt.sample(c.mul(1 / k).add(0.5).clamp(0, 1)).rgb.sub(0.35).max(0).mul(vec3(col[0], col[1], col[2])).mul(s).mul(smoothstep(0.75, 0.2, length(c.mul(1 / k)))))
     return vec4(acc.mul(vec3(...WX.glare)).mul(0.85).add(st.mul(vec3(0.021, 0.017, 0.018))).add(gh.mul(0.022).mul(sunVis)), 1)
   })(), null, null, { resolutionScale: 0.18, depthBuffer: false })
-  // ---- lens focus: used on the balcony, where the plane is a hand's breadth away and the city is not
-  const focus = uniform(1.5), aperture = uniform(0), cocAt = (z: any) => clamp(abs(float(1).div(z).sub(float(1).div(focus))).mul(aperture), 0, 0.016)
-  const bokeh = rtt(Fn(() => {
-    const uv = T.uv(), acc = vec4(0).toVar(), z0 = float(0.05).div(max(depth.sample(uv).x, 1e-7)).toVar(), c0 = cocAt(z0).toVar()
-    If(aperture.greaterThan(0.0005), () => {
-      const rot = ign().mul(6.2832), N = 32
-      Loop({ start: int(0), end: int(N), type: 'int', condition: '<' }, ({ i }: any) => {
-        const r = float(i).add(0.5).div(N).sqrt().mul(0.016), a = float(i).mul(2.399963).add(rot), q = uv.add(vec2(a.cos().div(aspect), a.sin()).mul(r)), z = float(0.05).div(max(depth.sample(q).x, 1e-7)), cq = cocAt(z), ce = select(z.greaterThan(z0.mul(1.05)), min(cq, c0), cq), w = smoothstep(r.sub(0.0012), r.add(0.0004), ce)
-        acc.addAssign(vec4(hdr.sample(q).rgb.min(60), 1).mul(w))
-      })
-    })
-    return vec4(acc.rgb.div(max(acc.a, 1e-3)), smoothstep(0.0008, 0.0030, c0).mul(smoothstep(0, 2, acc.a)))
-  })(), null, null, { resolutionScale: 0.5, depthBuffer: false })
   const bars = uniform(0), sharpK = uniform(0.55), grainK = uniform(0.015)
   const out = Fn(() => {
     const uv = screenUV, c2 = uv.sub(0.5).mul(vec2(aspect, 1)), r2 = dot(c2, c2).toVar(), dir = uv.sub(0.5)
@@ -177,9 +178,9 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     const cs = sb.add(sd).add(sf).add(sh).mul(lobe).add(se).div(lobe.mul(4).add(1)).max(0).toVar(); c.assign(cs.div(max(luminance(cs).oneMinus(), 0.004)))
     // small buffers are read through a little tent filter, which hides their sampling noise and steps
     const tent = (t: any, w: number) => { const e = vec2(w).div(vec2(t.size(0))), s = vec4(0).toVar(); for (const [x, y] of [[0.4, 1], [-1, 0.4], [-0.4, -1], [1, -0.4]]) s.addAssign(t.sample(uv.add(vec2(x, y).mul(e)))); return s.mul(0.25) }
-    If(aperture.greaterThan(0.0005), () => { const bk = tent(bokeh, 0.9).toVar(); c.assign(mix(c, bk.rgb.mul(exposure), bk.a)) })
+    c.addAssign(moteTex.sample(uv).rgb.mul(exposure))
+    If(aperture.greaterThan(0.0001), () => { const k = tent(lens, 0.7).toVar(); c.assign(mix(c, k.rgb.mul(exposure), k.a.mul(smoothstep(14, 5, vpx)))) })
     c.assign(over(c.div(exposure), uv).mul(exposure))
-    c.addAssign(moteTex.sample(uv).rgb.mul(exposure).mul(paperAt(uv).a.oneMinus()))      // what drifts between eye and plane is rare enough to leave out
     const b = bt.sample(uv).rgb
     // dusty glass, driven only by what actually blooms
     const cellD = (k: number) => { const g = c2.mul(k), id = g.floor(), h = hash22(id.add(k)), o = length(g.fract().sub(h.mul(0.6).add(0.2))), rad = h.x.mul(h.x).mul(0.17).add(0.02); return smoothstep(rad, rad.mul(0.55), o).mul(h.y) }
@@ -214,10 +215,11 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     return true
   }
   return {
-    pipe, exposure: expo, bloom: bl, gtao, steps, hazeK, shaftK, veilK, taau: tn, pass: sp, speed, blurK, blurTaps, focus, aperture, bars, rainbow, grainK,
+    pipe, exposure: expo, bloom: bl, gtao, steps, hazeK, shaftK, veilK, taau: tn, pass: sp, speed, blurK, blurTaps, focus, aperture, nearK, spark: uSpark, bars, rainbow, grainK,
     sharpK, airRes,
     setScale(s: number) { uFoot.value = s; uBias.value = Math.log2(s) - 0.25; sp.setResolutionScale(s); air.setResolutionScale(s * airRes.value); lit.setResolutionScale(s); gtao.resolutionScale = s * 0.5; aoBlur.setResolutionScale(s * 0.5) },
     render() {
+      lensIn.autoUpdate = lens.autoUpdate = aperture.value > 0.0001      // stopped right down, the lens costs nothing
       camera.updateMatrixWorld(); invP.value.copy(camera.projectionMatrixInverse); camW.value.copy(camera.matrixWorld); camP.value.copy(camera.position); aspect.value = camera.aspect
       v.copy(SUN).multiplyScalar(1000).add(camera.position).project(camera); sunScreen.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, 0); const o = Math.max(Math.abs(v.x), Math.abs(v.y)); sunVis.value = !WX.below && camera.getWorldDirection(fwd).dot(SUN) > 0.05 ? THREE.MathUtils.clamp((1.9 - o) / 0.9, 0, 1) : 0
       renderer.getDrawingBufferSize(size); if (frame()) {

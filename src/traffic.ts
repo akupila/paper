@@ -3,6 +3,7 @@ import { Stream, PAINTS, type Models } from './props'
 import { carMap } from './shadows'
 import { detail3d } from './env'
 import { Beams } from './beams'
+import { DEEP } from './weather'
 import { CITY, GRID } from './city'
 import type { City } from './world'
 import { makeTrains } from './trains'
@@ -23,7 +24,7 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
       const row: Car[] = []; let s = rnd() * 30
       while (s < p.len - 8) {
         const q = rnd(), wide = p.w > 13, kind = l === 0 && q < (p.bus?.length ? 0.085 : wide ? 0.03 : 0) ? 4 : q < 0.09 ? 5 : q < 0.20 ? 2 : q < 0.27 ? 3 : q < 0.62 ? 0 : 1, k = KINDS[kind]
-        row.push({ path: pi, lane: l, s, v: 6, v0: (p.y ? 17 : p.axis ? 8.5 : 11.5) * (0.85 + rnd() * 0.3), kind, len: k.len, hw: k.hw, hh: k.hh, col: [...(kind === 2 || kind === 3 ? CITY.taxi : kind === 5 ? [0.6, 0.6, 0.58] : PAINTS[Math.floor(rnd() * PAINTS.length)]), 1], cur: new Float32Array(4), prev: new Float32Array(4), seg: 0 })
+        row.push({ path: pi, lane: l, s, v: 6, v0: (p.y ? 17 : p.axis ? 8.5 : 11.5) * (DEEP ? 0.8 : 1) * (0.85 + rnd() * 0.3), kind, len: k.len, hw: k.hw, hh: k.hh, col: [...(kind === 2 || kind === 3 ? CITY.taxi : kind === 5 ? [0.6, 0.6, 0.58] : PAINTS[Math.floor(rnd() * PAINTS.length)]), 1], cur: new Float32Array(4), prev: new Float32Array(4), seg: 0 })
         s += k.len + 7 + rnd() * rnd() * (p.axis ? 90 : 60)
       }
       if (row.length) { lanes.push(row); all.push(...row) }

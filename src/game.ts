@@ -15,11 +15,12 @@ import { bakeGI } from './gi'
 import { makePost } from './post'
 import { makeMirror, REACH } from './mirror'
 import { makeLamps } from './lamps'
+import { makeShow } from './show'
 import { CITY, WORLD } from './city'
 import { DECK } from './weather'
 import { leave } from './menu'
 import { Pack, progress } from './pack'
-import { uFrame, uTime, uCam, uCamVel, uMirror } from './env'
+import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
 const Q = new URLSearchParams(location.search), $ = (id: string) => document.getElementById(id)!
 const msg = (t: string) => { $('msg').textContent = t }
@@ -46,7 +47,7 @@ export async function boot() {
   msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); mark('shadow')
   await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
   msg('Letting the wind in'); await step()
-  const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city)
+  const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city)
   const plane = makePlane(), stage = new THREE.Scene(); stage.add(plane.mesh); const collider = new Collider([...city.chunks.buildings, ...landmarkGeo(models)]), fl = new Flight(collider), street = new Collider([...city.chunks.ground, ...city.chunks.farGround]); mark('wind+collision')
   const post = makePost(renderer, scene, stage, camera, 0.56), gov = new Governor(post, Q.has('level') ? +Q.get('level')! : undefined), timer = new THREE.GPUTimer(renderer)
   const resize = () => { renderer.setPixelRatio(+(Q.get('dpr') ?? Math.min(devicePixelRatio, 2, Math.sqrt(6.4e6 / (innerWidth * innerHeight))))); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
@@ -58,7 +59,7 @@ export async function boot() {
   /** Lying on the ledge, a little askew; `lift` is how far a gust has raised the wing it leans on. */
   const lie = (lift: number) => qRest.setFromEuler(eul.set(REST.pitch, -HEAD + 0.34, REST.roll + lift, 'YXZ'))
   const DOWN = new V3(0, -1, 0), START = onBalcony(2.83, LEDGE + restHeight(lie(0)), 0.1), RELEASE = onBalcony(3.7, 1.62, 0.1), WIND_UP = 0.42, THROW = 0.60, keys = new Set<string>(); let state: 'title' | 'throw' | 'fly' | 'down' = 'title', throwT = 0, follow = 1, free = false, invert = true, t = 0, n = 0, downAt = 0, dist = 0, orbit = 0, simTime = 0
-  const input = { x: 0, y: 0 }, camPos = new V3(), camDir = new V3(0, 0, -1), look = new V3(), tmp = new V3(), tmp2 = new V3(), flat = new V3(), auto = Q.has('auto')
+  let lens = true; const input = { x: 0, y: 0 }, camPos = new V3(), camDir = new V3(0, 0, -1), look = new V3(), tmp = new V3(), tmp2 = new V3(), flat = new V3(), auto = Q.has('auto')
   const reset = () => { fl.launch(START, HEAD, 0.001); fl.v.set(0, 0, 0); state = 'title'; camDir.set(Math.sin(HEAD), -0.08, -Math.cos(HEAD)); uCrumple.value = 0; wind.first = true }
   const release = () => { fl.launch(RELEASE, HEAD, 14.5 * PACE); fl.w.x = -0.15; state = 'fly'; dist = 0; follow = 0; camDir.copy(OUT); boom = 1.3 }
   const launch = () => { state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
@@ -66,7 +67,7 @@ export async function boot() {
   const title = () => { reset(); card('PAPER', 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
   addEventListener('keydown', e => {
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); if (e.repeat) return; keys.add(e.key)
-    if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
+    if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'b') lens = !lens; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
   })
   addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
   const looking = () => keys.has('Shift'), arrows = (a: string, b: string) => (keys.has('Arrow' + a) ? 1 : 0) - (keys.has('Arrow' + b) ? 1 : 0), UP = new V3(0, 1, 0)
@@ -100,13 +101,17 @@ export async function boot() {
     g.yaw += g.vy * dt; g.pitch += g.vp * dt; if (held) { g.yaw -= Math.round(g.yaw / 6.2832) * 6.2832; const p = THREE.MathUtils.clamp(g.pitch, -1.25, 0.95); if (p !== g.pitch) { g.pitch = p; g.vp = 0 } }      // home by the shorter way round
     if (!held && Math.abs(g.yaw) + Math.abs(g.pitch) + Math.abs(g.vy) + Math.abs(g.vp) < 1e-4) g.yaw = g.pitch = g.vy = g.vp = 0
   }
+  /** Leaving the balcony, focus is pulled from the plane out to 700 m, and everything nearer than that is sharp. `far` is how large a distant point of light then appears, as a share of the picture's height. */
+  let far = 0.016 / 1.5; const FAR = Q.has('far') ? +Q.get('far')! : 0.0014, FOCUS = 700, racking = (dt: number) => {
+    const k = 1 - Math.exp(-dt * 2.4), f = 1 / post.focus.value; far += ((lens ? FAR : 0) - far) * k; post.focus.value = 1 / (f + (1 / FOCUS - f) * k); post.aperture.value = far * post.focus.value; post.nearK.value -= post.nearK.value * k; if (post.nearK.value < 0.002) post.nearK.value = 0
+  }
   const viewDir = new V3(), chase = (dt: number) => {
     swing(dt)
     if (state === 'title' || state === 'throw') {                                      // standing on the balcony, the city past the ledge
       orbit += dt * (state === 'throw' ? 0 : 0.16); const s = Math.sin(orbit), k = state === 'throw' ? THREE.MathUtils.smoothstep(throwT, 0, WIND_UP) : 0
-      onBalcony(1.80 - k * 0.45, 1.56 + EYE + Math.sin(orbit * 0.7) * 0.03 + k * 0.14, -0.26 + s * 0.22, camera.position); onBalcony(9, 0.55 - DECK.tilt, 0.45 + s * 0.3, look); camera.up.set(0, 1, 0); camera.lookAt(look); camera.rotateOnWorldAxis(UP, -glance.yaw); camera.rotateX(glance.pitch); camera.fov = 62 - k * 4; camera.updateProjectionMatrix(); balconyCam.copy(camera.position); balconyQ.copy(camera.quaternion); post.focus.value = camera.position.distanceTo(fl.p); post.aperture.value = 0.011; post.bars.value = 1; return
+      onBalcony(1.80 - k * 0.45, 1.56 + EYE + Math.sin(orbit * 0.7) * 0.03 + k * 0.14, -0.26 + s * 0.22, camera.position); onBalcony(9, 0.55 - DECK.tilt, 0.45 + s * 0.3, look); camera.up.set(0, 1, 0); camera.lookAt(look); camera.rotateOnWorldAxis(UP, -glance.yaw); camera.rotateX(glance.pitch); camera.fov = 62 - k * 4; camera.updateProjectionMatrix(); balconyCam.copy(camera.position); balconyQ.copy(camera.quaternion); post.focus.value = camera.position.distanceTo(fl.p); post.aperture.value = lens ? 0.016 : 0; far = post.aperture.value / post.focus.value; post.nearK.value = 1; post.bars.value = 1; return
     }
-    post.aperture.value *= Math.exp(-dt * 3.2); post.focus.value = camera.position.distanceTo(fl.p); post.bars.value += ((state === 'down' ? 1 : 0) - post.bars.value) * Math.min(1, dt * 1.3); if (post.bars.value < 0.002) post.bars.value = 0
+    racking(dt); post.bars.value += ((state === 'down' ? 1 : 0) - post.bars.value) * Math.min(1, dt * 1.3); if (post.bars.value < 0.002) post.bars.value = 0
     const sp = fl.v.length(); if (sp > 0.6) { flat.copy(fl.v).normalize(); flat.y = THREE.MathUtils.clamp(flat.y, -0.55, 0.35) * 0.8; const nose = tmp.set(0, 0, -1).applyQuaternion(fl.q); nose.y *= 0.4; flat.addScaledVector(nose, fl.time - fl.hitAt < 1.5 ? 0.1 : 0.5).normalize(); camDir.lerp(flat, 1 - Math.exp(-dt * (fl.time - fl.hitAt < 1.2 ? 1.2 : 2.6))).normalize() }
     const back = 1.22 + Math.max(0, sp - 9) * 0.02; viewDir.copy(camDir); if (glance.yaw || glance.pitch) { const h = Math.hypot(camDir.x, camDir.z), up = THREE.MathUtils.clamp(Math.atan2(camDir.y, h) + glance.pitch, -1.4, 1.2), a = Math.atan2(camDir.x, -camDir.z) + glance.yaw; viewDir.set(Math.sin(a) * Math.cos(up), Math.sin(up), -Math.cos(a) * Math.cos(up)) }
     look.copy(fl.p).addScaledVector(viewDir, 1.6); look.y += 0.05
@@ -130,7 +135,7 @@ export async function boot() {
   const pace = new Pace(), tick = (now: number) => { const n = pace.due(now); if (n) frame(now, n) }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
-    const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; simulate(dt); uTime.value = t; if (!free) chase(dt); if (free) post.aperture.value = post.bars.value = 0
+    const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; simulate(dt); uBefore.value = uTime.value; uTime.value = t; show.update(t); if (!free) chase(dt); if (free) { post.bars.value = 0; if (Q.has('far')) { post.focus.value = FOCUS; post.nearK.value = 0; post.aperture.value = FAR * FOCUS } else post.aperture.value = 0 }
     uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
     const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer); mirror.render(camera, below()); post.render(); compass()

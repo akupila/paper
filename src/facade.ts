@@ -8,7 +8,7 @@ import { reflectCity, giSample, giEval } from './gi'
 import { skyRadiance } from './sky'
 import { withMirror } from './mirror'
 import { CITY, GRID } from './city'
-import { WX, LAMP } from './weather'
+import { WX, DEEP, LAMP } from './weather'
 import { snowAlbedo, snowNormal, snowCover, grain } from './snow'
 const { Fn, vec2, vec3, float, int, attribute, varying, positionWorld, If, floor, fract, fwidth, max, min, abs, clamp, mix, select, step, smoothstep, dot, normalize, round, pow, exp, length } = T
 
@@ -45,7 +45,7 @@ export function buildingMaterial(far = false) {
       const seams = float(1).sub(cover(fract(P.x.mul(GRID[0]).add(P.z.mul(GRID[1])).div(3)).sub(0.5).mul(3), float(1.46), foot(P.x).add(0.02))).mul(0.25)
       const stains = vnoise(P.xz.mul(0.16)).mul(0.55).add(vnoise(P.xz.mul(0.7)).mul(0.3)).add(0.5)
       const a = tar.mul(detail(ru, int(LAYER.roof)).mul(0.5).add(0.5)).mul(stains).mul(float(1).sub(seams))
-      if (WX.snow) { col.assign(shade({ n: snowNormal(n, P.xz, grain(dist)), ng: n, albedo: mix(a, snowAlbedo(P.xz), smoothstep(0.05, 0.22, vnoise(P.xz.mul(0.21)).mul(0.7).add(vnoise(P.xz.mul(1.1)).mul(0.3)))), rough: 0.9 })); return }
+      if (WX.snow) { col.assign(shade({ n: snowNormal(n, P.xz, grain(dist)), ng: n, albedo: mix(a, snowAlbedo(P.xz), smoothstep(DEEP ? -0.3 : 0.05, DEEP ? -0.1 : 0.22, vnoise(P.xz.mul(0.21)).mul(0.7).add(vnoise(P.xz.mul(1.1)).mul(0.3)))), rough: 0.9 })); return }
       if (!WX.wet) { col.assign(shade({ n: normalize(n.add(vec3(rn.x, 0, rn.y.negate()).mul(0.3))), ng: n, albedo: a.mul(0.9), rough: 0.85 })); return }
       // A film of rain covers the whole roof and mirrors the city. Where it stands deeper it lies flatter, so the mirror sharpens; there is no edge to see.
       const deep = smoothstep(0.30, 0.78, vnoise(P.xz.mul(0.055).add(40)).mul(0.7).add(vnoise(P.xz.mul(0.24)).mul(0.3))).toVar(), Vr = viewDir().toVar(), dv = T.cameraPosition.sub(P).length().toVar()
@@ -59,7 +59,7 @@ export function buildingMaterial(far = false) {
     }).ElseIf(kind.equal(4), () => {                                   // ---- painted sheet metal with standing seams running up the slope; W.x is measured along the eaves
       const pitch = 0.58, sx = abs(fract(W.x.div(pitch)).sub(0.5)).mul(pitch), fw = foot(W.x), rib = cover(float(pitch / 2).sub(sx), float(0.018), fw.add(0.002)), sheet = hash12(vec2(floor(W.x.div(pitch)), floor(W.y.div(1.1))).add(seed))
       const worn = vnoise(vec2(W.x.mul(0.9), W.y.mul(0.22)).add(seed)), a = base.mul(mix(1, sheet.mul(0.16).add(0.92), clamp(float(0.5).div(fw.add(0.01)), 0, 1))).mul(worn.mul(0.35).add(0.80)).mul(float(1).sub(rib.mul(0.35))).toVar()
-      if (WX.snow) { const lies = smoothstep(0.30, 0.42, vnoise(P.xz.mul(0.33)).mul(0.6).add(vnoise(P.xz.mul(1.6)).mul(0.25)).add(0.22)); col.assign(shade({ n: normalize(mix(n, snowNormal(n, P.xz, grain(dist)), lies)), ng: n, albedo: mix(a, snowAlbedo(P.xz), lies), rough: mix(0.55, 0.9, lies) })); return }
+      if (WX.snow) { const lies = smoothstep(DEEP ? 0.14 : 0.30, DEEP ? 0.30 : 0.42, vnoise(P.xz.mul(0.33)).mul(0.6).add(vnoise(P.xz.mul(1.6)).mul(0.25)).add(0.22)); col.assign(shade({ n: normalize(mix(n, snowNormal(n, P.xz, grain(dist)), lies)), ng: n, albedo: mix(a, snowAlbedo(P.xz), lies), rough: mix(0.55, 0.9, lies) })); return }
       const ripple = nrm(vec2(W.x, W.y).div(3.1), int(LAYER.roof)), rn = normalize(n.add(vec3(ripple.x, 0, ripple.y).mul(0.05))).toVar(), rough = WX.wet ? 0.20 : 0.42, Vr = viewDir().toVar(), Fr = float(WX.wet ? 0.05 : 0.04).add(pow(float(1).sub(max(dot(rn, Vr), 0.02)), 4.5).mul(WX.wet ? 0.8 : 0.35)).toVar()
       const Rr = Vr.negate().reflect(rn).toVar(); Rr.y.assign(max(Rr.y, 0.02))
       col.assign(shade({ n: rn, ng: n, albedo: a.mul(WX.wet ? 0.7 : 1), rough, spec: vec3(0) }).add(skyRadiance(Rr, WX.wet ? 2 : 5).min(12).mul(Fr)))
@@ -91,7 +91,7 @@ export function buildingMaterial(far = false) {
       const sill = select(style.lessThan(2), cover(l.y.add(hw.y).add(0.09), float(0.09), f.y).mul(cover(l.x, hw.x.add(0.14), f.x)), 0)
       wallCol.assign(mix(wallCol, vec3(0.42, 0.39, 0.34), sill.mul(0.8)))
       if (WX.snow) {      // a line of snow on every sill, and what has not slid off the steep zinc
-        const ledge = select(style.lessThan(2), cover(l.y.add(hw.y).add(0.03), float(0.035), f.y).mul(cover(l.x, hw.x.add(0.10), f.x)), 0).mul(smoothstep(0.1, 0.35, vnoise(vec2(W.x.mul(1.7), cell.y.add(seed)))))
+        const ledge = select(style.lessThan(2), cover(l.y.add(hw.y).add(DEEP ? -0.02 : 0.03), float(DEEP ? 0.09 : 0.035), f.y).mul(cover(l.x, hw.x.add(0.10), f.x)), 0).mul(smoothstep(0.1, 0.35, vnoise(vec2(W.x.mul(1.7), cell.y.add(seed)))))
         wallCol.assign(mix(wallCol, vec3(0.80, 0.84, 0.90), max(ledge, smoothstep(0.12, 0.3, n.y).mul(smoothstep(0.38, 0.55, vnoise(W.xy.mul(vec2(0.7, 0.35)).add(seed)))))))
       }
       const lintel = select(style.lessThan(2).and(s1.greaterThan(0.35)), cover(l.y.sub(hw.y).sub(0.13), float(0.13), f.y).mul(cover(l.x, hw.x.add(0.16), f.x)), 0)
