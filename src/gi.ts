@@ -7,7 +7,7 @@ import { hash12 } from './noise'
 import { CITY, GRID } from './city'
 import { WX, DEEP, LAMP } from './weather'
 import { PHONE } from './touch'
-import { once } from './phone'
+import { once } from './unload'
 const { Fn, vec2, vec3, vec4, float, uint, uvec3, int, uniform, texture, texture3D, textureStore, globalId, Loop, If, Break, sqrt, dot, max, min, mix, clamp, select, step, abs, normalize, smoothstep, exp } = T
 
 /** Indirect light for the whole city: L1 spherical-harmonic radiance, traced once at load through the height field. */
@@ -20,7 +20,6 @@ export const HRES = 4096
 /** The heights are read while the city is set up, and never again. */
 export const dropHeight = () => { cpuHeight = () => 0 }
 
-export function halfToFloat(src: Uint16Array) { const o = new Float32Array(src.length); for (let i = 0; i < o.length; i++) o[i] = src[i] ? THREE.DataUtils.fromHalfFloat(src[i]) : 0; return o }
 export function setHeight(src: Uint16Array, albedo: THREE.Texture) {
   cpuHeight = i => src[i] ? THREE.DataUtils.fromHalfFloat(src[i]) : 0
   const n = HRES / 2, half = new Uint16Array(n * n)
@@ -99,8 +98,8 @@ export async function bakeGI(renderer: THREE.WebGPURenderer, progress: (f: numbe
   let prev: any[] | null = null
   for (let bounce = 0; bounce < 3; bounce++) {
     const out = [make(), make(), make()], node = build(out, prev)
-    for (let s = 0; s < NY; s++) { slab.value = s; renderer.compute(node); if (s % (FINE * 2 - 1) === 0 || s === NY - 1) { await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress((bounce * NY + s) / (3 * NY)) } }
-    prev?.forEach(t => t.dispose()); prev = out; vol = out
+    for (let s = 0; s < NY; s++) { slab.value = s; renderer.compute(node); { await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress((bounce * NY + s) / (3 * NY)) } }
+    prev?.forEach(t => t.dispose()); prev = out; vol = out      // each bounce only needs the one before
   }
 }
 

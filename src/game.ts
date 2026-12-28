@@ -26,9 +26,10 @@ import { CITY, WORLD } from './city'
 import { DECK, WX } from './weather'
 import { leave } from './menu'
 import { PHONE } from './touch'
-import { shed } from './phone'
+import { shed } from './unload'
 import { makeStick } from './stick'
 import { stage as reached } from './attempt'
+import { guard, watch } from './report'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
@@ -41,7 +42,7 @@ export async function boot() {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!adapter) { msg('No WebGPU adapter was found.'); return }
   const L = adapter.limits
   const renderer = new THREE.WebGPURenderer({ antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxTextureDimension2D: L.maxTextureDimension2D, maxBufferSize: L.maxBufferSize, maxStorageBufferBindingSize: L.maxStorageBufferBindingSize, maxSampledTexturesPerShaderStage: L.maxSampledTexturesPerShaderStage, maxStorageBuffersPerShaderStage: L.maxStorageBuffersPerShaderStage } } as any)
-  await renderer.init(); document.body.prepend(renderer.domElement); if (PHONE) (renderer.backend as any).device.lost.then(() => location.reload())      // happens after a long time in the background
+  await renderer.init(); document.body.prepend(renderer.domElement); if (PHONE) guard((renderer.backend as any).device)
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
   const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
   progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
@@ -54,7 +55,7 @@ export async function boot() {
   msg('Growing clouds'); await bakeSky(renderer, () => {}); mark('sky')
   const cullOuter = buildWorld(scene, city); scene.add(makeSkyMesh())
   const props = makeProps(scene, city, models), traffic = makeTraffic(scene, city, models)
-  msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
+  msg('Casting shadows'); await step(); fitCity(); if (PHONE) await cityMap.renderInParts(renderer); else cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
   await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
   msg('Letting the wind in'); await step()
   const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), airliners = makeAirliners(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
@@ -159,7 +160,7 @@ export async function boot() {
     const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame'); if (PHONE && n % 60 === 2) tidy()
+    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
   reset(); msg('Folding the plane'); await step(); const done = () => (renderer.backend as any).device.queue.onSubmittedWorkDone() as Promise<void>
@@ -169,7 +170,8 @@ export async function boot() {
     for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Folding the plane ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
   }
   frame(performance.now()); await done(); tidy()
+  await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, ${log.join(', ')}`).start()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
-  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }

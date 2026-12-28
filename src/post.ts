@@ -219,6 +219,8 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
   return {
     pipe, exposure: expo, bloom: bl, gtao, steps, hazeK, shaftK, veilK, taau: tn, pass: sp, speed, blurK, blurTaps, focus, aperture, nearK, spark: uSpark, bars, rainbow, grainK,
     sharpK, airRes,
+    /** The buffers a picture passes through, in order. */
+    chain: () => ({ scene: sp.renderTarget, air: (air as any).renderTarget, lit: (lit as any).renderTarget, upscaled: (tn as any)._resolveRenderTarget, hdr: (hdr as any).renderTarget, half: (half as any).renderTarget, paper }) as Record<string, THREE.RenderTarget | undefined>,
     setScale(s: number) { uFoot.value = s; uBias.value = Math.log2(s) - 0.25; sp.setResolutionScale(s); air.setResolutionScale(s * airRes.value); lit.setResolutionScale(s); gtao.resolutionScale = s * 0.5; aoBlur.setResolutionScale(s * 0.5) },
     render() {
       lensIn.autoUpdate = lens.autoUpdate = aperture.value > 0.0001      // stopped right down, the lens costs nothing

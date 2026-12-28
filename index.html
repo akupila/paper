@@ -77,6 +77,9 @@
     .touch #skies button{flex:1 1 auto;padding:0 8px;font-size:14px}
     .touch #go{left:16px;right:16px;width:auto;bottom:calc(var(--b) + 20px)}
   }
+  #report{position:fixed;inset:0;z-index:20;overflow:auto;-webkit-overflow-scrolling:touch;background:#0b0908f2;padding:calc(env(safe-area-inset-top) + 12px) 14px 40px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+  #report pre{font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px}
+  #report button{height:44px;border:0;border-radius:22px;padding:0 22px;margin-right:10px;background:#f6e9d6;color:#1a1512}
   #dbg{position:fixed;left:12px;top:12px;font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre;background:#0009;padding:8px 10px;border-radius:4px;display:none}
 </style>
 </head>

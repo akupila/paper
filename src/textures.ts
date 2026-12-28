@@ -5,7 +5,7 @@ import { download } from './pack'
 import { WX } from './weather'
 import { CITY } from './city'
 import { PHONE } from './touch'
-import { once } from './phone'
+import { once } from './unload'
 const { texture, vec3, float } = T
 export const LAYER = { brick: 0, stone: 1, concrete: 2, paving: 3, asphalt: 4, roof: 5, grass: 6, bark: 7 }
 let D: THREE.DataArrayTexture, N: THREE.DataArrayTexture

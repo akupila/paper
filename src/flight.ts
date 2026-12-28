@@ -7,7 +7,7 @@ const V3 = THREE.Vector3, { clamp } = THREE.MathUtils
 /** Exact ray queries against the city's render geometry. */
 export class Collider {
   parts: { bvh: MeshBVH, box: THREE.Box3 }[]; private ray = new THREE.Ray()
-  constructor(geos: THREE.BufferGeometry[]) { this.parts = geos.map(g => { const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.BufferAttribute(g.attributes.position.array, 3));      // its own hold on the corners: the drawn mesh lets go of them, see src/phone.ts
+  constructor(geos: THREE.BufferGeometry[]) { this.parts = geos.map(g => { const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.BufferAttribute(g.attributes.position.array, 3));      // its own hold on the corners: the drawn mesh lets go of them, see src/unload.ts
     c.setIndex(g.index!.clone()); return { bvh: new MeshBVH(c, { targetLeafSize: 12 } as any), box: g.boundingBox!.clone() } }) }
   cast(a: THREE.Vector3, d: THREE.Vector3, len: number): { t: number, n: THREE.Vector3 } | null {
     this.ray.origin.copy(a); this.ray.direction.copy(d); let best: any = null; const p = new V3()

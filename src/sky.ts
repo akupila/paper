@@ -91,7 +91,7 @@ export async function bakeSky(renderer: THREE.WebGPURenderer, progress: (f: numb
   hazeTex = new THREE.RenderTarget(512, 128, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }); const hm = new THREE.NodeMaterial(); hm.fragmentNode = Fn(() => vec4(atmosphere(normalize(dir()), skySun), 1))()
   renderer.setRenderTarget(hazeTex); new THREE.QuadMesh(hm).render(renderer)
   const ac = renderer.autoClear; renderer.autoClear = false; skyTex.scissorTest = true
-  const N = 32   // must divide H, or fractional scissors leave seams
+  const N = PHONE ? 64 : 32   // must divide H, or fractional scissors leave seams
   for (let i = 0; i < N; i++) {     // strips keep each submit short, so the browser never stalls
     skyTex.scissor.set(0, i * H / N, W, H / N);
     renderer.setRenderTarget(skyTex); quad.render(renderer); await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress(i / N)

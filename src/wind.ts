@@ -6,7 +6,7 @@ import type { Traffic } from './traffic'
 import type { Pack } from './pack'
 import { CITY } from './city'
 import { PHONE } from './touch'
-import { once } from './phone'
+import { once } from './unload'
 const { texture3D, uniform, vec3, vec4, select, abs, max, Fn } = T
 
 /* D3Q19 lattice Boltzmann with a Smagorinsky sub-grid model.
