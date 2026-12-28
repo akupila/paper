@@ -10,3 +10,4 @@ public/tex/
 __pycache__/
 # early menu pictures, no longer used
 public/menu/*.jpg
+video/
