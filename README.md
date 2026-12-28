@@ -93,7 +93,6 @@ Needs iOS 26 or later; Chrome and Safari use the same engine there. `src/touch.t
 - `src/tilt.ts` turns the camera with the phone. Permission can only be asked from a tap, so Fly does it. `node scripts/tilt.mjs` checks the angles.
 - The simulator has no WebGPU; only a real phone tells. If the graphics fail there, the page shows a report that can be copied. `?report=1` shows it always, with a status line.
 - `node scripts/touch.mjs outDir city:weather` plays with fingers, upright and sideways. `PHONE=1 node scripts/memory.mjs` measures the phone's memory.
-- `scripts/publish_preview.sh` puts this branch at `/ios/` next to the published game. Publishing the game removes it again.
 
 ## Performance rules
 

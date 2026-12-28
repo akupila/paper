@@ -14,7 +14,7 @@ export let foliageTex: THREE.Texture, leafTex: THREE.Texture, roomsTex: THREE.Te
 /** Phones load half-size pictures, see scripts/pack_phone.py. */
 export const HALF = PHONE ? '-s' : ''
 /** A picture as a texture, the first row at the bottom unless told otherwise, like three.js's own loader. */
-export async function picture(b: Blob) { if (PHONE) { const t = new THREE.Texture(await createImageBitmap(b) as any); t.needsUpdate = true; return once(t) } const i = new Image(), u = URL.createObjectURL(b); i.src = u; await i.decode(); URL.revokeObjectURL(u); const t = new THREE.Texture(i); t.needsUpdate = true; return t }
+export async function picture(b: Blob) { if (PHONE) { const t = new THREE.Texture(await createImageBitmap(b) as any); t.needsUpdate = true; return once(t) } const i = new Image(), u = URL.createObjectURL(b); i.src = u; await i.decode(); URL.revokeObjectURL(u); const t = new THREE.Texture(i); t.needsUpdate = true; return once(t) }
 async function layers(url: string, srgb: boolean) {
   const bmp = await createImageBitmap(await download(url), { colorSpaceConversion: 'none' }), w = bmp.width, n = bmp.height / w
   const c = new OffscreenCanvas(w, bmp.height), g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(bmp, 0, 0)

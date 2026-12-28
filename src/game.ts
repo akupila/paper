@@ -78,17 +78,17 @@ export async function boot() {
   const launch = () => { reached('In flight'); state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
   const card = (title: string, m: string) => { $('title').textContent = title; $('title').className = /\d/.test(title) ? 'time' : ''; $('msg').textContent = m; $('ui').classList.remove('hidden') }
   const stick = PHONE ? makeStick(renderer.domElement) : null, tilt = PHONE ? makeTilt(note) : null
-  const title = () => { reset(); card('PAPER', PHONE ? tilt!.on ? 'Drag anywhere to steer. Turn the phone to look around.' : 'Drag anywhere to steer. A second finger looks around.' : 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
+  const title = () => { reset(); card('PAPER', PHONE ? 'Drag anywhere to steer, down to climb.' + (tilt!.on ? ' Turn the phone to look around.' : '') : 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
   addEventListener('keydown', e => {
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); if (e.repeat) return; keys.add(e.key)
     if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'b') lens = !lens; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
   })
   addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
   if (PHONE) {
-    const row = document.createElement('div'), key = (text: string, f: () => void, big = false) => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; if (big) b.className = 'big'; row.append(b); return b }, way = () => { dir.textContent = invert ? 'Drag down to climb' : 'Drag up to climb' }
-    row.id = 'keys'; invert = localStorage.getItem('pitch') !== 'direct'; key('Cities', leave); key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true)
+    const row = document.createElement('div'), key = (text: string, f: () => void, big = false) => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; if (big) b.className = 'big'; row.append(b); return b }
+    row.id = 'keys'; key('Cities', leave); key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true)
     const quit = document.createElement('button'); quit.id = 'quit'; quit.textContent = '\u2715'; quit.setAttribute('aria-label', 'Back to the start'); quit.onclick = () => title(); $('ui').after(quit)
-    const dir = key('', () => { invert = !invert; localStorage.setItem('pitch', invert ? 'stick' : 'direct'); way() }); way(); const turn = key('', () => { tilt!.set(!tilt!.on); felt(); if (state === 'title') title() }), felt = () => { turn.textContent = `Turn to look: ${tilt!.on ? 'on' : 'off'}` }; felt(); $('msg').after(row)
+    const turn = key('', () => { tilt!.set(!tilt!.on); felt(); if (state === 'title') title() }), felt = () => { turn.textContent = `Turn to look: ${tilt!.on ? 'on' : 'off'}` }; felt(); $('msg').after(row)
   }
   const looking = () => keys.has('Shift'), arrows = (a: string, b: string) => (keys.has('Arrow' + a) ? 1 : 0) - (keys.has('Arrow' + b) ? 1 : 0), UP = new V3(0, 1, 0)
   const end = (why: string) => { state = 'down'; downAt = t; const s = Math.round(fl.time), d = Math.hypot(fl.p.x - START.x, fl.p.z - START.z); setTimeout(() => { if (state === 'down') card(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${why} ${d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m'} away.${PHONE ? '' : ' Space to fly again, Esc for another city or weather.'}`) }, 1400) }
@@ -117,7 +117,6 @@ export async function boot() {
   const glance = { yaw: 0, pitch: 0, vy: 0, vp: 0 }, SPRING = 3.4
   const swing = (dt: number) => {
     tilt?.update(dt)
-    if (stick?.looking) { glance.yaw += stick.dx * 0.0065; glance.pitch = THREE.MathUtils.clamp(glance.pitch - stick.dy * 0.0055, -1.25, 0.95); glance.vy = glance.vp = stick.dx = stick.dy = 0; return }
     if (tilt?.live && state !== 'title') { const k = 1 - Math.exp(-dt * 9); glance.yaw = tilt.yaw + (glance.yaw - tilt.yaw) * (1 - k); glance.pitch = tilt.pitch + (glance.pitch - tilt.pitch) * (1 - k); glance.vy = glance.vp = 0; return }
     const g = glance, held = looking(), k = 1 - Math.exp(-dt * 7)
     if (held) { g.vy += (arrows('Right', 'Left') * 2 - g.vy) * k; g.vp += (arrows('Up', 'Down') * 1.3 - g.vp) * k } else { g.vy -= (g.vy * 2 + g.yaw * SPRING) * SPRING * dt; g.vp -= (g.vp * 2 + g.pitch * SPRING) * SPRING * dt }
