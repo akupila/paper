@@ -67,6 +67,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `scripts/furniture.py` and `scripts/kerbside.py`: models of what stands on each city's pavements, and where. Hydrants, bins, benches, post boxes, metro entrances, advertising columns and bicycle docks are at their mapped places; fire escapes line up with the window floors of `src/facade.ts`.
 - `scripts/vans.py`: four delivery vans per city, in the colours of companies that drive there. Some are parked, some take part in the traffic.
 - `scripts/waterways.py`, `scripts/boats.py`, `src/boats.ts`: boats on the mapped ferry lines and on the Seine, with wakes and with their lights on the water.
+- `src/cyclists.ts`: cyclists at the kerb of the same streets, stopping at the same lights; cars give way to them. `src/airliners.ts`: airliners on their way in or out, with their lights.
 - `scripts/roadnet.py`: lanes, junctions, ways through them and the phases of the traffic lights, from the mapped streets. `src/roads.ts` drives on it: cars queue, change lanes, give way, and pull aside for sirens. `scripts/signals.py` and `src/signals.ts` are the masts and their lamps, lit by the same clock.
 - `src/wind.ts`: D3Q19 lattice Boltzmann solver. Coarse and baked for the whole city, 1.5 m and live around the plane.
 - `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.

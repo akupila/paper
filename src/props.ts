@@ -29,7 +29,7 @@ export type Models = Record<string, THREE.BufferGeometry>
 export const landmarkLights: Record<string, number[]> = {}
 export const uWind = uniform(new THREE.Vector3(1, 0, 1))
 const [MATTE, PAINT, GLASS, HEAD, TAIL, METAL, LEAF, CLOTH, SIGN, FLOOD, CARVED] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-type Moving = boolean | 'walk' | 'sway' | 'spin'
+type Moving = boolean | 'walk' | 'ride' | 'sway' | 'spin'
 /** The people of a summer evening: 1.6 MB of their own, fetched when they are out. */
 const EVENING = WX.night && TERRACES
 
@@ -54,6 +54,12 @@ function placement(moving: Moving, foliage: boolean) {
     if (moving === 'walk') {      // legs swing from the hip and arms from the shoulder; the fraction of the material code says which and how
       const m = attribute('mat2', 'vec2').x, w = m.sub(round(m)), leg = abs(w).greaterThan(0.25), a = sin(B.w).mul(T.sign(w)).mul(select(abs(w).lessThan(0.05), 0, select(leg, 0.46, 0.34))), pivot = select(leg, 0.92, 1.41), d = pivot.sub(g.y)
       b.assign(vec3(g.x.mul(cos(a)).add(d.mul(sin(a))), pivot.sub(d.mul(cos(a))).add(g.x.mul(sin(a))).add(abs(cos(B.w)).mul(0.025)), g.z))
+    }
+    if (moving === 'ride') {      // the foot goes round with the pedal, and the knee is where thigh and shin meet; the seed is the angle of the crank
+      const m = attribute('mat2', 'vec2').x, w = m.sub(round(m)), a = B.w.add(select(w.greaterThan(0), 0, Math.PI)), H = vec2(-0.20, 0.98), U = 0.43, D = 0.42, foot = vec2(cos(a), sin(a)).mul(0.17).add(vec2(-0.16, 0.40)).toVar(), to = foot.sub(H).toVar(), d = to.length().toVar()
+      const up = T.atan(to.x, to.y.negate()).add(T.acos(clamp(d.mul(d).add(U * U - D * D).div(d.mul(2 * U)), -1, 1))).toVar(), knee = H.add(vec2(sin(up), cos(up).negate()).mul(U)).toVar(), low = T.atan(foot.x.sub(knee.x), knee.y.sub(foot.y))
+      const turn = (o: any, e: any, by: any) => { const q = g.xy.sub(o), c = cos(by), s = sin(by); return vec3(e.add(vec2(q.x.mul(c).sub(q.y.mul(s)), q.y.mul(c).add(q.x.mul(s)))), g.z) }
+      b.assign(select(abs(w).lessThan(0.05), g, select(abs(w).greaterThan(0.25), turn(H, H, up), turn(H.sub(vec2(0, U)), knee, low))))
     }
     if (moving === 'sway') {      // the model holds the way to a second pose; the whole part of the seed is ten times the speed in Hz
       const way = vec3(attribute('uv', 'vec2'), attribute('mat2', 'vec2').x), at = (t: any) => { const a = t.mul(T.floor(B.w)).mul(0.62832).add(fract(B.w).mul(6.2832)); return g.add(way.mul(sin(a).add(sin(a.mul(0.37).add(fract(B.w).mul(40))).mul(0.35)).mul(0.37).add(0.5))) }

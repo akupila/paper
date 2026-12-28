@@ -25,6 +25,35 @@ def walker(i, lo):
     if i == 2: o.block(-.27, -.10, -.14, .14, 1.02, 1.44, mat((.03, .04, .05), .8))
     if i == 0 and not lo: o.tube((.09, .28, .86), (.09, .28, .60), .012, .012, mat(SHOE, .6), 4, False); o.block(-.04, .22, .25, .31, .42, .64, mat((.12, .06, .03), .6))
     o.finish(f'walk{i}'+('lo' if lo else ''))
+def rider(i, lo):
+    """Somebody on a bicycle. Both legs hang straight down from the hip here; src/props.ts bends them to the pedals: +-.3 thighs, +-.2 shins. The last one brings dinner."""
+    o = K(); n = 5 if lo else 8; box = i == 3; cl = mat((.03, .03, .034), .8) if box else mat((.8, .8, .8), .85, CLOTH); lg = lambda w: mat(LEGS[(0, 3, 1, 1)[i]], .85, MATTE+w); BK = mat((.018, .018, .02), .5); m = mat(((.03, .035, .04), (.30, .05, .04), (.05, .14, .12), (.10, .10, .11))[i], .35)
+    for x in (-.53, .53):
+        k = 7 if lo else 14; P = [(x+.33*math.cos(tau*j/k), 0, .345+.33*math.sin(tau*j/k)) for j in range(k)]
+        for a, b in zip(P, P[1:]+P[:1]): o.tube(a, b, .019, .019, BK, 3 if lo else 4, False)
+    for a, b in (((-.53, .345), (-.12, .30)), ((-.12, .30), (.38, .80)), ((-.12, .30), (-.25, .90)), ((.53, .345), (.36, 1.0)), ((-.22, .78), (.37, .84)), ((-.53, .345), (-.22, .78))): o.tube((a[0], 0, a[1]), (b[0], 0, b[1]), .019, .019, m, 4 if lo else 6, False)
+    o.block(-.38, -.10, -.075, .075, .90, .95, BK); o.tube((.36, -.27, 1.02), (.36, .27, 1.02), .014, .014, BK, 4, False); o.block(-.16, -.08, -.10, .10, .28, .32, BK)
+    for s in (-1, 1):
+        y = s*.095; o.tube((-.20, y, 1.0), (-.20, y, .55), .085, .062, lg(.3*s), n); o.tube((-.20, y, .57), (-.20, y, .13), .058, .040, lg(.2*s), n); o.block(-.28, -.03, y-.042, y+.042, .03, .12, mat(SHOE, .5, MATTE+.2*s))
+        o.tube((.085, s*.195, 1.44), (.19, s*.265, 1.20), .054, .044, cl, n); o.tube((.19, s*.265, 1.20), (.36, s*.235, 1.05), .042, .030, cl, n); o.tube((.35, s*.235, 1.055), (.42, s*.225, 1.03), .034, .026, SKIN[i % 4], 5)
+    oval(o, [(.92, .13, .165, -.22), (1.02, .125, .165, -.19), (1.16, .115, .160, -.11), (1.32, .120, .185, .01), (1.44, .095, .180, .075), (1.50, .060, .085, .10)], cl, n); head(o, i, .17, 1.665, i == 1, n)
+    if i != 0: oval(o, [(1.715, .125, .100, .150), (1.775, .105, .085, .145), (1.815, .045, .035, .140)], mat(((.6, .6, .6), (.62, .62, .60), (.03, .03, .035), (.03, .03, .035))[i], .35), n)
+    if box: o.block(-.50, -.10, -.22, .22, 1.10, 1.54, mat((.8, .8, .8), .7, CLOTH))
+    if i == 1 and not lo: o.block(.44, .72, -.16, .16, .80, 1.02, mat((.24, .14, .06), .8))
+    o.finish(f'rider{i}'+('lo' if lo else ''))
+def jet():
+    """A narrow-body airliner, 40 m long, wheels up. The fin takes the airline's colour."""
+    o = K(); W = mat((.72, .73, .75), .3); G = mat((.40, .41, .43), .35); C = mat((.8, .8, .8), .35, CLOTH); D = mat((.03, .03, .035), .4); LIT = mat((.50, .42, .30), .5, SIGN); n = 14
+    R = [(20, .15, -.55), (19.3, .8, -.45), (18, 1.4, -.25), (16, 1.85, -.06), (13.5, 2.0, 0), (-7, 2.0, 0), (-12, 1.65, .32), (-16, .95, .85), (-19.5, .25, 1.35)]; V = [[o.v((x, r*math.cos(tau*i/n), z+r*math.sin(tau*i/n))) for i in range(n)] for x, r, z in R]; k = o.slot(W)
+    for A, B in zip(V, V[1:]):
+        for i in range(n): f = o.bm.faces.new((A[i], A[(i+1) % n], B[(i+1) % n], B[i])); f.material_index = k; f.smooth = True
+    def fin(P, t, m, up=(0, 0, 1)):      # a flat plate with a little body
+        a = [tuple(p[j]+up[j]*t/2 for j in range(3)) for p in P]; b = [tuple(p[j]-up[j]*t/2 for j in range(3)) for p in P]; o.poly(a, m); o.poly(b[::-1], m); [o.poly([a[i], b[i], b[(i+1) % len(P)], a[(i+1) % len(P)]], m) for i in range(len(P))]
+    for s in (-1, 1):
+        fin([(3.6, s*1.6, -1.1), (-3.4, s*1.6, -1.1), (-3.6, s*6, -.8), (-6.1, s*17, .3), (-4.6, s*17, .3)], .35, G); fin([(-4.6, s*17, .3), (-6.1, s*17, .3), (-6.9, s*17.5, 2.4), (-6.2, s*17.5, 2.4)], .12, C, (0, 1, 0)); fin([(-14.6, s*.6, 1.1), (-17.6, s*.6, 1.1), (-19, s*6.2, 1.7), (-17.6, s*6.2, 1.7)], .2, G)
+        o.tube((3.6, s*5.6, -2.3), (-.6, s*5.6, -2.2), 1.12, .8, W, 12, False); o.tube((3.2, s*5.6, -2.3), (3.25, s*5.6, -2.3), .98, .98, D, 12); o.tube((-.6, s*5.6, -2.2), (-1.6, s*5.6, -2.15), .5, .28, D, 8); fin([(2.2, s*5.6, -1.4), (-1.4, s*5.6, -1.4), (-2.6, s*5.6, -.8), (1, s*5.6, -.8)], .3, G, (0, 1, 0))
+        o.poly([(15, s*1.985, .42), (-11, s*1.985, .42), (-11, s*1.965, .66), (15, s*1.965, .66)], LIT); o.poly([(18.5, s*.75, .55), (17.3, s*1.25, .75), (17.0, s*1.1, 1.05), (18, s*.6, .85)], D)
+    fin([(-12.6, 0, 1.7), (-18.4, 0, 1.7), (-20.2, 0, 7.6), (-18.2, 0, 7.6)], .3, C, (0, 1, 0)); o.finish('jet')
 def sitter(i, lo):
     """Sits on a chair at the origin with the table 62 cm ahead."""
     o = K(); n = 5 if lo else 8; cl = mat((.8, .8, .8), .85, CLOTH); lg = mat(LEGS[i], .85); sk = SKIN[i % 4]; back = (-.06, .02, -.10, 0)[i]; X = lambda z: back*(z-.5)/.6
@@ -72,9 +101,9 @@ def stops():
     o = K(); W = mat((.035, .033, .03), .5); [o.poly([(0, a, b), (1, a, b), (1, -a, -b), (0, -a, -b)], W) for a, b in ((.016, 0), (0, .016))]; o.finish('wire')
 def build():
     for lo in (False, True):
-        for i in range(4): walker(i, lo); sitter(i, lo)
+        for i in range(4): walker(i, lo); sitter(i, lo); rider(i, lo)
         cafe(False, lo); cafe(True, lo)
-    shade(); stops(); picnic()
+    shade(); stops(); picnic(); jet()
 def winter(i, lo):
     """Dressed for ten degrees of frost: a padded coat to the thigh or knee, knitted hat, scarf, mittens and boots."""
     o = K(); n = 5 if lo else 9; cl = lambda w=0: mat((.85, .85, .85), .9, CLOTH+w); lg = lambda w: mat(LEGS[(0, 1, 3, 1)[i]], .9, MATTE+w); KNIT = [mat(c, .95) for c in ((.42, .045, .035), (.62, .58, .50), (.05, .09, .20), (.30, .20, .04))]; hat, wrap = KNIT[i], KNIT[(i+1) % 4]; BOOT = (.045, .032, .024); hem = (.80, .52, .74, .60)[i]; x0, z = 0, 1.625

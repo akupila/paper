@@ -20,6 +20,7 @@ import { makeShow } from './show'
 import { Wash } from './wash'
 import { makeHelicopter } from './helicopter'
 import { makeBoats } from './boats'
+import { makeAirliners } from './airliners'
 import { glow, makeFixed } from './glow'
 import { CITY, WORLD } from './city'
 import { DECK, WX } from './weather'
@@ -52,7 +53,7 @@ export async function boot() {
   msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); mark('shadow')
   await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
   msg('Letting the wind in'); await step()
-  const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
+  const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), airliners = makeAirliners(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
   const plane = makePlane(), stage = new THREE.Scene(); stage.add(plane.mesh); const collider = new Collider([...city.chunks.buildings, ...landmarkGeo(models)]), fl = Object.assign(new Flight(collider), { wash }), street = new Collider([...city.chunks.ground, ...city.chunks.farGround]); mark('wind+collision')
   const post = makePost(renderer, scene, stage, camera, 0.56, chopper?.rotor), gov = new Governor(post, Q.has('level') ? +Q.get('level')! : undefined), timer = new THREE.GPUTimer(renderer)
   const resize = () => { renderer.setPixelRatio(+(Q.get('dpr') ?? Math.min(devicePixelRatio, 2, Math.sqrt(6.4e6 / (innerWidth * innerHeight))))); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
@@ -82,7 +83,7 @@ export async function boot() {
   const floor = () => { const c = street.cast(tmp2.set(fl.p.x, fl.p.y + 1, fl.p.z), DOWN, fl.p.y + 2); return c ? fl.p.y + 1 - c.t : -1.8 }
   const simulate = (dt: number) => {
     t += dt; simTime += dt; const ticks = Math.min(3, Math.floor(simTime * 60 + 0.01)); simTime -= ticks / 60; if (simTime > 0.1) simTime = 0
-    traffic.update(dt, fl.p, camera); boats?.update(dt, camera); wind.update(ticks, fl.p, fl.v, fl.probes(), traffic)
+    traffic.update(dt, fl.p, camera); boats?.update(dt, camera); airliners?.update(t); wind.update(ticks, fl.p, fl.v, fl.probes(), traffic)
     if (state === 'throw') {                                                          // lifted off the ledge, drawn back, flung
       throwT += dt; const a = THREE.MathUtils.smoothstep(throwT, 0, WIND_UP), b = Math.min(1, Math.max(0, (throwT - WIND_UP) / (THROW - WIND_UP))), back = onBalcony(2.25, 1.66, 0.16, tmp)
       fl.p.lerpVectors(START, back, a).lerp(RELEASE, b * b); fl.p.y += Math.sin(a * Math.PI) * 0.07; fl.q.copy(lie(0)).slerp(qAim.setFromEuler(eul.set(0.16 * (1 - b) - 0.03 * b, -HEAD, 0, 'YXZ')), a); if (throwT >= THROW) release()
@@ -151,5 +152,5 @@ export async function boot() {
   reset(); msg('Folding the plane'); await step(); frame(performance.now()); await (renderer.backend as any).device.queue.onSubmittedWorkDone()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
-  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }

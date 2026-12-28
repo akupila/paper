@@ -11,6 +11,7 @@ import type { City } from './world'
 import { makeTrains } from './trains'
 import { makeTransit, type Tram } from './transit'
 import { makePeople } from './people'
+import { makeCyclists } from './cyclists'
 import { Roads, type Mover } from './roads'
 import { makeSignals, uSignal } from './signals'
 
@@ -78,8 +79,9 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
     }
     return gap
   }
+  const cyclists = makeCyclists(scene, models, roads, carsNear); if (cyclists) { const trams = roads.ahead; roads.ahead = (c, gap) => cyclists.ahead(c as unknown as Car, trams ? trams(c, gap) : gap) }
   return {
-    trains, transit, people, all: street, nearCars, count: street.length + high.length, roads,
+    trains, transit, people, cyclists, all: street, nearCars, count: street.length + high.length, roads,
     update(dt0: number, at: THREE.Vector3, cam: THREE.PerspectiveCamera) {
       time += dt0; fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); near.forEach(b => b.reset()); mid.forEach(b => b.reset()); far.forEach(b => b.reset()); nearCars.length = 0; beams.reset(); flares?.reset()
       tick++; eye2.set(cam.position.x, cam.position.z); const e = cam.position, reach = 1500 * detail3d.k
@@ -117,8 +119,8 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
         } else for (const c of row) c.prev.set(c.cur)
         if (away <= reach) for (const c of row) show(c)
       }
-      if (transit && tick % 5 === 1) { grid.clear(); for (const c of street) { if (c.out) continue; const k = cellOf(c.cur[0], c.cur[2]), l = grid.get(k); if (l) l.push(c); else grid.set(k, [c]) } }
-      trains?.update(dt0, at, cam, nearCars, beams); transit?.update(dt0, at, cam, nearCars, beams); people.update(dt0, cam)
+      if ((transit || cyclists) && tick % 5 === 1) { grid.clear(); for (const c of street) { if (c.out) continue; const k = cellOf(c.cur[0], c.cur[2]), l = grid.get(k); if (l) l.push(c); else grid.set(k, [c]) } }
+      trains?.update(dt0, at, cam, nearCars, beams); transit?.update(dt0, at, cam, nearCars, beams); people.update(dt0, cam); cyclists?.update(dt0, cam)
       near.forEach(b => b.commit()); mid.forEach(b => b.commit()); far.forEach(b => b.commit()); beams.commit(); flares?.commit()
     },
   }
