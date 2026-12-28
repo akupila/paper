@@ -91,6 +91,7 @@ const mapTap = (m: SunMap, p: any, bias: number, rad: number) => Fn(() => {
 export const carSun = (p: any) => mapTap(carMap, p, 0.0006, 2.5)
 /** The plane's own shadow on itself, without sampling noise: it is drawn outside the temporal filter. */
 export const planeSelf = Fn(([p]: any) => {
+  if (WX.night) return float(1)
   const c = planeMap.coord(p).toVar(), a = float(0).toVar()
   for (let i = 0; i < 12; i++) { const t = i * 2.399963, r = Math.sqrt((i + 0.5) / 12) * 4.5 / planeMap.w; a.addAssign(texture(planeMap.depth, c.xy.add(vec2(Math.cos(t) * r, Math.sin(t) * r))).compare(max(c.z, 0).add(0.002))) }
   return a.div(12)

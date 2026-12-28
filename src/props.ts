@@ -158,7 +158,7 @@ const h = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; r
 
 /** A tree for the far distance: a third of the leaf cards, enlarged to cover the same area, and only the thicker wood. Parks hold thousands of trees, and most triangles of the
  *  full model would be smaller than a pixel there. Null for trees without leaf cards (palms). */
-function thin(g: THREE.BufferGeometry, keep = 3) {
+function thin(g: THREE.BufferGeometry, keep = 3, wooden = 5) {
   const I = g.index!.array, P = g.attributes.position, M = g.attributes.mat2, cards: number[][] = [], wood: { t: number[], a: number }[] = [], v = [0, 1, 2].map(() => new THREE.Vector3())
   for (let i = 0; i < I.length; i += 3) {
     if (Math.round(M.getX(I[i])) === LEAF) { const q = cards.at(-1); if (q && q.length === 3 && I[i] >= q[0] && I[i] <= q[0] + 3) q.push(I[i], I[i + 1], I[i + 2]); else cards.push([I[i], I[i + 1], I[i + 2]]); continue }
@@ -167,21 +167,21 @@ function thin(g: THREE.BufferGeometry, keep = 3) {
   if (!cards.length) return null
   const pos = new Float32Array(P.array), idx: number[] = [], c = new THREE.Vector3(), grow = Math.sqrt(keep)
   cards.forEach((q, n) => { if (n % keep) return; const u = [...new Set(q)]; c.set(0, 0, 0); for (const k of u) c.add(v[0].fromBufferAttribute(P, k)); c.divideScalar(u.length); for (const k of u) { v[0].fromBufferAttribute(P, k).sub(c).multiplyScalar(grow).add(c).toArray(pos, k * 3) } idx.push(...q) })
-  wood.sort((a, b) => b.a - a.a).slice(0, Math.ceil(wood.length / 5)).forEach(w => idx.push(...w.t))
+  wood.sort((a, b) => b.a - a.a).slice(0, Math.ceil(wood.length / wooden)).forEach(w => idx.push(...w.t))
   // only the vertices still in use
   const o = new THREE.BufferGeometry(), used = [...new Set(idx)], at = new Map(used.map((k, i) => [k, i]))
   for (const k in g.attributes) { const a = g.attributes[k] as THREE.BufferAttribute, src = k === 'position' ? pos : a.array, n = a.itemSize, d = new Float32Array(used.length * n); used.forEach((q, i) => { for (let j = 0; j < n; j++) d[i * n + j] = src[q * n + j] }); o.setAttribute(k, new THREE.BufferAttribute(d, n)) }
   o.setIndex(idx.map(k => at.get(k)!)); return o
 }
 
-type Kind = { near?: string[], mid?: string[], far?: string[], split: number, split2?: number, max: number, foliage?: boolean, caps: [number, number], order?: number, moving?: Moving }
+type Kind = { near?: string[], mid?: string[], far?: string[], /** beyond split3 */ rest?: string[], split: number, split2?: number, split3?: number, max: number, foliage?: boolean, caps: [number, number], order?: number, moving?: Moving }
 /** Static props. Lists are rebuilt only when the camera has moved a few metres. */
 export function makeProps(scene: THREE.Scene, city: City, models: Models) {
   const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), nb = box.attributes.position.count, fill = (v: number[]) => new THREE.BufferAttribute(new Float32Array(Array.from({ length: nb }, () => v).flat()), v.length)
   box.setAttribute('nrm3', box.attributes.normal); box.setAttribute('tint', fill([0.40, 0.41, 0.42])); box.setAttribute('mat2', fill([MATTE, 0.6])); box.deleteAttribute('normal'); models.box = box
-  const thinned = [0, 1, 2].map(i => thin(models[`treefar${i}`])), few = thinned.every(Boolean); if (few) thinned.forEach((g, i) => models[`treemin${i}`] = g!)
+  const thinned = [0, 1, 2].map(i => thin(models[`treefar${i}`])), few = thinned.every(Boolean); if (few) thinned.forEach((g, i) => { models[`treemin${i}`] = g!; models[`treetiny${i}`] = thin(models[`treefar${i}`], 9, 18)! })
   const kinds: Record<string, Kind> = {
-    tree: { near: ['tree0', 'tree1', 'tree2'], ...(few ? { mid: ['treefar0', 'treefar1', 'treefar2'], far: ['treemin0', 'treemin1', 'treemin2'], split2: 380 } : { far: ['treefar0', 'treefar1', 'treefar2'] }), split: 120, max: 1300, foliage: true, caps: [900, 8000] },
+    tree: { near: ['tree0', 'tree1', 'tree2'], ...(few ? { mid: ['treefar0', 'treefar1', 'treefar2'], far: ['treemin0', 'treemin1', 'treemin2'], split2: 230, rest: ['treetiny0', 'treetiny1', 'treetiny2'], split3: 430 } : { far: ['treefar0', 'treefar1', 'treefar2'] }), split: 120, max: 1300, foliage: true, caps: [900, 8000] },
     tank: { near: ['tank'], far: ['tankfar'], split: 200, max: 1800, caps: [400, 1600] }, bulkhead: { near: ['bulkhead'], split: 1800, max: 1800, caps: [6000, 0] },
     hvac: { near: ['hvac'], far: ['box'], split: 130, max: 1000, caps: [1500, 14000] }, vent: { near: ['vent'], split: 260, max: 260, caps: [4000, 0] },
     unit: { near: ['unit'], far: ['unitlo'], split: 100, max: 1000, caps: [800, 9000] }, cond: { near: ['cond'], far: ['condlo'], split: 90, max: 900, caps: [500, 4000] }, tower: { near: ['tower'], far: ['towerlo'], split: 150, max: 1400, caps: [200, 1000] },
@@ -219,10 +219,10 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     const src = city.props[k], near = d.near!.map(m => new Batch(models[m], d.caps[0], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k)), far = (d.far ?? []).map(m => new Batch(models[m], d.caps[1], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k === 'tree' ? 'treefar' : m))
     // everything static goes into the baked sun map exactly once, at full detail
     if (!d.moving && k !== 'vent' && k !== 'wire' && k !== 'picnic' && !(WX.night && LITE.includes(k) && k !== 'parked' && k !== 'delivery')) for (let v = 0; v < near.length; v++) { const b = new Batch(models[LITE.includes(k) ? d.far![v] : d.near![v]], src.length / 7, false, d.foliage, cityMap.scene); for (let i = 0; i < src.length / 7; i++) if (i % near.length === v) { const o = i * 7; b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i)) } b.commit() }
-    const mid = (d.mid ?? []).map(m => new Batch(models[m], k === 'tree' ? 4000 : d.moving ? 500 : 2500, d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'tree' ? 'treefar' : '')), cells = new Map<number, number[]>()
+    const mid = (d.mid ?? []).map(m => new Batch(models[m], k === 'tree' ? 4000 : d.moving ? 500 : 2500, d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'tree' ? 'treefar' : '')), rest = (d.rest ?? []).map(m => new Batch(models[m], d.caps[1], false, d.foliage, undefined, scene, 1).name('treetiny')), cells = new Map<number, number[]>()
     for (let i = 0; i < src.length / 7; i++) { const key = (Math.floor(src[i * 7] / CELL) + 64) * 128 + Math.floor(src[i * 7 + 2] / CELL) + 64; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(i) }
     const grid = [...cells.values()].map(ids => { const b = new THREE.Box3(); for (const i of ids) b.expandByPoint(new THREE.Vector3(src[i * 7], src[i * 7 + 1], src[i * 7 + 2])); b.min.subScalar(5); b.max.addScalar(12); return { ids, box: b } })
-    return { src, near, mid, far, d, k, grid }
+    return { src, near, mid, far, rest, d, k, grid }
   })
   const swaps: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh }[] = []      // monuments with a simpler model for the distance
   for (const l of LANDMARKS) { const m = new Batch(models[l.model], 1, false, false, cityMap.scene, scene, 0); m.push(l.at[0], l.at[1], l.at[2], l.yaw, 1, 1, 1, 0, [l.model === 'burj' ? 2 : 1, 1, 1, 1]); m.commit()
@@ -239,14 +239,14 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
       const upto = moved > 400 ? sets.length : Math.min(sets.length, next + 3)
       wide.fov = Math.min(150, cam.fov + 14); wide.aspect = cam.aspect * 1.1; wide.near = 0.05; wide.far = 5000; wide.updateProjectionMatrix(); wide.position.copy(p); wide.quaternion.copy(cam.quaternion); wide.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse))
       for (; next < upto; next++) {
-        const { src, near, mid, far, d, k, grid } = sets[next]
-        for (const l of [near, mid, far]) for (const b of l) b.reset()
-        const K = detail3d.k, max = d.max * K, m2 = max * max, s2 = (d.split * K) ** 2, s3 = ((d.split2 ?? 0) * K) ** 2, nv = near.length
+        const { src, near, mid, far, rest, d, k, grid } = sets[next]
+        for (const l of [near, mid, far, rest]) for (const b of l) b.reset()
+        const K = detail3d.k, max = d.max * K, m2 = max * max, s2 = (d.split * K) ** 2, s3 = ((d.split2 ?? 0) * K) ** 2, s4 = rest.length ? ((d.split3 ?? 0) * K) ** 2 : Infinity, nv = near.length
         for (const g of grid) {
           if (g.box.distanceToPoint(p) > max || !fr.intersectsBox(g.box)) continue
           for (const i of g.ids) {
             const o = i * 7, dx = src[o] - p.x, dy = src[o + 1] - p.y, dz = src[o + 2] - p.z, q = dx * dx + dy * dy + dz * dz; if (q > m2) continue
-            const b = q < s2 || !far.length ? near[i % nv] : q < s3 ? mid[i % nv] : far[i % nv]
+            const b = q < s2 || !far.length ? near[i % nv] : q < s3 ? mid[i % nv] : q < s4 ? far[i % nv] : rest[i % nv]
             let seed = h(i)
             if (d.moving === 'spin') { seed = (k === 'blades' ? 4.2 : 2.4) * (0.85 + seed * 0.3) * (i % 2 ? 1 : -1); c[0] = c[1] = c[2] = 1; c[3] = 0 }
             else if (d.moving) {      // own clothes or a colour from the list; how fast they move, and how much together
@@ -260,7 +260,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
             b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], seed, c)
           }
         }
-        for (const l of [near, mid, far]) for (const b of l) b.commit()
+        for (const l of [near, mid, far, rest]) for (const b of l) b.commit()
       }
     },
   }

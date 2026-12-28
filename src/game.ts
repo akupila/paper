@@ -22,7 +22,7 @@ import { makeHelicopter } from './helicopter'
 import { makeBoats } from './boats'
 import { glow, makeFixed } from './glow'
 import { CITY, WORLD } from './city'
-import { DECK } from './weather'
+import { DECK, WX } from './weather'
 import { leave } from './menu'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
@@ -143,7 +143,7 @@ export async function boot() {
     const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; glow.begin(fl.p); simulate(dt); uBefore.value = uTime.value; uTime.value = t; show.update(t); if (chopper) { chopper.update(t); wash.rotor(t, chopper.hub, chopper.axis, chopper.right, chopper.speed) } fixed(); glow.commit(); if (!free) chase(dt); if (free) { post.bars.value = 0; if (Q.has('far')) { post.focus.value = FOCUS; post.nearK.value = 0; post.aperture.value = FAR * FOCUS } else post.aperture.value = 0 }
     uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
     const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
-    props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer); mirror.render(camera, below()); post.render(); compass()
+    props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
     gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame')
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`

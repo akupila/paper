@@ -1,8 +1,8 @@
 import { T } from './tsl'
 import { sunColor, sunDir } from './env'
-import { citySun, carSun, planeSun } from './shadows'
+import { citySun, citySun1, carSun, planeSun } from './shadows'
 import { giSample, giEval } from './gi'
-import { DEEP } from './weather'
+import { DEEP, WX } from './weather'
 import { EVENT, LAKE, eventLight } from './event'
 const { Fn, vec3, float, dot, max, normalize, clamp, mix, cameraPosition, positionWorld, abs, pow, exp2 } = T
 
@@ -37,7 +37,8 @@ export function shade(s: Surf) {
   if (s.trans) col = col.add(s.trans.mul(sunColor.mul(max(nl.negate(), 0)).mul(sh).div(3.14159).add(giEval(gi, n.negate(), 0.667).mul(ao))))
   return s.emissive ? col.add(s.emissive) : col
 }
-export const sunAt = (p: any, ng: any) => { const nl = dot(ng, sunDir); return citySun(p, ng, abs(nl)).mul(carSun(p.add(ng.mul(0.05)))).mul(planeSun(p.add(ng.mul(0.002)))) }
+/** After sunset the last direct light is so faint that one look at the city's shadow is enough, and nobody sees those of cars or of the plane. */
+export const sunAt = (p: any, ng: any): any => { if (WX.night) return citySun1(p.add(ng.mul(0.7))); const nl = dot(ng, sunDir); return citySun(p, ng, abs(nl)).mul(carSun(p.add(ng.mul(0.05)))).mul(planeSun(p.add(ng.mul(0.002)))) }
 /** Karis' analytic fit of the environment BRDF */
 export const envBRDF = (f0: any, rough: any, nv: any) => {
   const r = vec3(-1, -0.0275, -0.572).mul(rough).add(vec3(1, 0.0425, 1.04)), rw = rough.mul(0.022).sub(0.028)

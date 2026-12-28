@@ -15,7 +15,7 @@ for (const [name, view] of [['altitude', '-60,290,-40,290,-12'], ['street', '-65
     const d = window.__dbg, T = window.__gpu, dev = d.renderer.backend.device; if (!dev.features.has('timestamp-query')) return { err: 'no timestamp-query' }
     d.look(view); d.renderer.setAnimationLoop(null); T.qs ??= dev.createQuerySet({ type: 'timestamp', count: 2000 }); const rb = dev.createBuffer({ size: 16000, usage: 0x200 | 4 }), mb = dev.createBuffer({ size: 16000, usage: 9 }), sum = new Map(); let cpu = 0, wall = 0
     for (let i = 0; i < 45; i++) {
-      T.on = i >= 25; T.names = []; const t = performance.now(); d.frame(t); const c = performance.now() - t; await dev.queue.onSubmittedWorkDone(); const w = performance.now() - t; if (!T.on) continue; T.on = false; cpu += c / 20; wall += w / 20
+      T.on = i >= 25; T.names = []; const t = performance.now(); d.renderer._nodes.nodeFrame.update(); d.frame(t); const c = performance.now() - t; await dev.queue.onSubmittedWorkDone(); const w = performance.now() - t; if (!T.on) continue; T.on = false; cpu += c / 20; wall += w / 20
       const e = dev.createCommandEncoder(); e.resolveQuerySet(T.qs, 0, T.names.length * 2, rb, 0); e.copyBufferToBuffer(rb, 0, mb, 0, 16000); dev.queue.submit([e.finish()]); await mb.mapAsync(1); const q = new BigUint64Array(mb.getMappedRange().slice(0)); mb.unmap()
 // passes overlap on tile-based GPUs, so a pass is charged only for the time by which it moves the finish line
       const seen = {}, L = T.names.map((n, k) => { seen[n] = (seen[n] ?? 0) + 1; return [`${n} #${seen[n]}`, Number(q[k * 2]), Number(q[k * 2 + 1])] }); let end = Math.min(...L.map(l => l[1])); const first = end
