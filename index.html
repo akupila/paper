@@ -77,6 +77,7 @@
     .touch #skies button{flex:1 1 auto;padding:0 8px;font-size:14px}
     .touch #go{left:16px;right:16px;width:auto;bottom:calc(var(--b) + 20px)}
   }
+  #status{position:fixed;top:calc(env(safe-area-inset-top) + 6px);left:0;right:0;text-align:center;font:11px ui-monospace,Menlo,monospace;color:#fffc;text-shadow:0 1px 2px #000;pointer-events:none}
   #report{position:fixed;inset:0;z-index:20;overflow:auto;-webkit-overflow-scrolling:touch;background:#0b0908f2;padding:calc(env(safe-area-inset-top) + 12px) 14px 40px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   #report pre{font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 14px}
   #report button{height:44px;border:0;border-radius:22px;padding:0 22px;margin-right:10px;background:#f6e9d6;color:#1a1512}
@@ -93,6 +94,7 @@
 </div>
 <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
 <div id="dbg"></div>
+<div id="status"></div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

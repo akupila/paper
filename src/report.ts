@@ -14,6 +14,15 @@ export function guard(device: GPUDevice) {
   device.lost.then(i => { if (document.hidden || performance.now() - back < 3000) { location.reload(); return } gone.how = `${i.reason} "${i.message}" at: ${at()}`; if (reportNow) reportNow(); else panel(['The graphics stopped while loading', navigator.userAgent.replace(/^.*?\(/, '('), `screen ${innerWidth}x${innerHeight}x${devicePixelRatio}`, `graphics lost: ${gone.how}`, `slowest wait ${Math.round(slow.ms)} ms at: ${slow.at}`, ...said]) })      // in the background a phone takes the graphics away: then simply start again
   const Q = device.queue, old = Q.onSubmittedWorkDone.bind(Q); Q.onSubmittedWorkDone = () => { const t = performance.now(), where = at(); return old().then(v => { const ms = performance.now() - t; if (ms > slow.ms) { slow.ms = ms; slow.at = where } return v }) }
 }
+/** Pictures sent to the graphics and not finished yet. Safari on a phone shows nothing at all when new ones keep arriving before the old ones are done, and in the end gives up; so there the next picture waits its turn. `?ahead=2` lets more overlap. */
+export class Turns {
+  ahead = +(new URLSearchParams(location.search).get('ahead') ?? 1); wait = 0; stuck = false; private out = 0; private last = 0; private queue: GPUQueue
+  constructor(device: GPUDevice) { this.queue = device.queue }
+  get ready() { if (this.out >= this.ahead && performance.now() - this.last > 2500 && !document.hidden && !this.stuck) { this.stuck = true; note(`no answer from the graphics for 2.5 s, ${this.out} pictures under way`); reportNow?.() } return this.stuck || this.out < this.ahead }
+  sent() { const t = this.last = performance.now(); this.out++; const back = () => { this.out--; const ms = performance.now() - t; this.wait = this.wait ? this.wait * 0.9 + ms * 0.1 : ms }; this.queue.onSubmittedWorkDone().then(back, back) }
+  get waiting() { return this.out }
+}
+const diary: string[] = []; export const note = (s: string) => { diary.push(`${(performance.now() / 1000).toFixed(0)}s ${s}`); if (diary.length > 24) diary.shift() }
 let reportNow: (() => void) | null = null
 function panel(lines: string[]) {
   const box = document.createElement('div'), text = lines.join('\n'), pre = document.createElement('pre'), key = (n: string, f: (b: HTMLButtonElement) => void) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => f(b); box.append(b) }; box.id = 'report'; pre.textContent = text; box.append(pre)
@@ -31,13 +40,13 @@ export function watch(renderer: THREE.WebGPURenderer, adapter: GPUAdapter, frame
     const w = await patient(device.queue.onSubmittedWorkDone()); if (typeof w === 'string') lines.push('graphics: ' + w)
     if (!gone.how) for (const [k, t] of Object.entries(targets())) { let s = 'none'; if (t) try { const n = 8, r = await patient(renderer.readRenderTargetPixelsAsync(t, t.width >> 1, t.height >> 1, n, n) as Promise<ArrayLike<number>>); if (typeof r === 'string') s = r; else { const half = r instanceof Uint16Array, m = [0, 0, 0, 0]; for (let i = 0; i < n * n * 4 && i < r.length; i++) m[i % 4] += (half ? THREE.DataUtils.fromHalfFloat(r[i]) : r[i]) / (n * n); s = m.map(v => v.toFixed(3)).join(' ') } } catch (e) { s = 'failed: ' + (e as Error).message.slice(0, 160) } lines.push(`${k} ${t?.width}x${t?.height}: ${s}`) }
     const L = device.limits as unknown as Record<string, number>; lines.push(...said, 'limits: ' + ['maxTextureDimension2D', 'maxBufferSize', 'maxStorageBufferBindingSize', 'maxSampledTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxInterStageShaderVariables', 'maxColorAttachmentBytesPerSample', 'maxVertexBuffers', 'maxVertexAttributes'].map(k => `${k.slice(3)} ${L[k]}`).join(', '), 'features: ' + [...device.features].join(' '))
-    panel(lines)
+    lines.splice(6, 0, ...diary); panel(lines)
   }
   const check = async (when: string) => {
     if (shown) return; if (gone.how) return show(`The graphics stopped (${when})`)
     if (typeof await patient(device.queue.onSubmittedWorkDone(), 9000) === 'string') return show(`The graphics no longer answer (${when})`)
     const s = await new Promise<number[]>(r => requestAnimationFrame(() => { frame(); r(seen(renderer.domElement)) })); if (forced || s[0] + s[1] + s[2] < 6) await show(`${forced ? 'Report' : 'The picture is black'} (${when}), canvas shows ${s.join(' ')}`)
   }
-  reportNow = () => { void show('The graphics stopped') }
-  return { async start() { if (PHONE) { await check('at the start'); for (const s of [4, 12, 30]) setTimeout(() => { if (!document.hidden) check(`after ${s} s`) }, s * 1000) } } }
+  reportNow = () => { void show(gone.how ? 'The graphics stopped' : 'The graphics no longer answer') }
+  return { async start() { if (PHONE) { await check('at the start'); } } }
 }

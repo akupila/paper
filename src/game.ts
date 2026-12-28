@@ -29,7 +29,7 @@ import { PHONE } from './touch'
 import { shed } from './unload'
 import { makeStick } from './stick'
 import { stage as reached } from './attempt'
-import { guard, watch } from './report'
+import { guard, watch, note, Turns } from './report'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
@@ -152,15 +152,19 @@ export async function boot() {
   const dial = $('dial'); let heading = 1e9
   const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
   const tidy = shed(renderer, Object.values(city.chunks).flat())
-  const pace = new Pace(), tick = (now: number) => { const n = pace.due(now); if (n) frame(now, n) }
+  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null; let told = 0, toldAt = 0
+  const tick = (now: number) => {
+    const r = pace.due(now, turns?.ready); if (!r) return; frame(now, r); if (!turns) return; turns.sent()
+    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); $('status').textContent = s } told = n; toldAt = now }
+  }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
     const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; glow.begin(fl.p); simulate(dt); uBefore.value = uTime.value; uTime.value = t; show.update(t); if (chopper) { chopper.update(t); wash.rotor(t, chopper.hub, chopper.axis, chopper.right, chopper.speed) } fixed(); glow.commit(); if (!free) chase(dt); if (free) { post.bars.value = 0; if (Q.has('far')) { post.focus.value = FOCUS; post.nearK.value = 0; post.aperture.value = FAR * FOCUS } else post.aperture.value = 0 }
     uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
-    const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
+    const timed = !busy && n % 6 === 0 && (!PHONE || Q.has('timer')); if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
+    if (turns) gov.gpu = turns.wait; gov.frame(raw, refreshes > pace.hold * (PHONE ? 2 : 1)); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
   reset(); msg('Folding the plane'); await step(); const done = () => (renderer.backend as any).device.queue.onSubmittedWorkDone() as Promise<void>
