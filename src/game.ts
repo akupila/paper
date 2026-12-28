@@ -75,7 +75,7 @@ export async function boot() {
   let lens = true; const input = { x: 0, y: 0 }, camPos = new V3(), camDir = new V3(0, 0, -1), look = new V3(), tmp = new V3(), tmp2 = new V3(), flat = new V3(), auto = Q.has('auto')
   const reset = () => { fl.launch(START, HEAD, 0.001); fl.v.set(0, 0, 0); state = 'title'; camDir.set(Math.sin(HEAD), -0.08, -Math.cos(HEAD)); uCrumple.value = 0; wind.first = true }
   const release = () => { fl.launch(RELEASE, HEAD, 14.5 * PACE); fl.w.x = -0.15; state = 'fly'; dist = 0; follow = 0; camDir.copy(OUT); boom = 1.3 }
-  let ready = false, go: HTMLButtonElement | null = null      // nothing can be thrown before everything is on the GPU
+  let ready = false, buttons: HTMLElement | null = null      // nothing can be thrown before everything is on the GPU
   const launch = () => { if (!ready) return; reached('In flight'); state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
   const card = (title: string, m: string) => { $('title').textContent = title; $('title').className = /\d/.test(title) ? 'time' : ''; $('msg').textContent = m; $('ui').classList.remove('hidden') }
   const stick = PHONE ? makeStick(renderer.domElement) : null, tilt = PHONE ? makeTilt(note) : null
@@ -87,7 +87,7 @@ export async function boot() {
   addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
   if (PHONE) {
     const row = document.createElement('div'), key = (text: string, f: () => void, big = false) => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; if (big) b.className = 'big'; row.append(b); return b }
-    row.id = 'keys'; key('Cities', leave); go = key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true); go.disabled = true
+    row.id = 'keys'; key('Cities', leave); key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true); row.hidden = true; buttons = row
     const quit = document.createElement('button'); quit.id = 'quit'; quit.textContent = '\u2715'; quit.setAttribute('aria-label', 'Back to the start'); quit.onclick = () => title(); $('ui').after(quit)
     const turn = key('', () => { tilt!.set(!tilt!.on); felt(); if (state === 'title') title() }), felt = () => { turn.textContent = `Turn to look: ${tilt!.on ? 'on' : 'off'}` }; felt(); $('msg').after(row)
   }
@@ -178,7 +178,7 @@ export async function boot() {
   for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Compiling shaders ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
   frame(performance.now()); await done(); tidy()
   await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, show ${SHOW}, ${log.join(', ')}`).start()
-  renderer.setAnimationLoop(tick); ready = true; if (go) go.disabled = false; if (auto) launch(); else title(); $('shade').style.opacity = '0'
+  renderer.setAnimationLoop(tick); ready = true; if (buttons) buttons.hidden = false; if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
   Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, tilt, stick, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }
