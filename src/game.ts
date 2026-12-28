@@ -168,7 +168,7 @@ export async function boot() {
     const timed = !busy && n % 6 === 0 && (!PHONE || Q.has('timer')); if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    if (turns) gov.gpu = turns.wait; gov.frame(raw, refreshes > pace.hold * (PHONE ? 2 : 1)); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
+    if (turns) gov.gpu = turns.wait; gov.frame(raw, refreshes / pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
   reset(); msg('Folding the plane'); await step(); const done = () => (renderer.backend as any).device.queue.onSubmittedWorkDone() as Promise<void>

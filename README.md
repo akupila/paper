@@ -88,7 +88,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 
 Needs iOS 26 or later; Chrome and Safari use the same engine there. `src/touch.ts` decides whether this is a phone (`?phone=1` or `0` overrides it). Smaller light, shadow and sky buffers, half-size pictures (`scripts/pack_phone.py`) and a city that is revealed piece by piece keep the page within what iOS allows.
 
-- A new picture must not start before the last one is finished (`Turns` in `src/report.ts`). An iPhone's browser otherwise shows nothing, and after a while stops the graphics. This does not happen on a Mac, in Safari or in Chrome.
+- Never more than two pictures under way (`Turns` in `src/report.ts`). An iPhone's browser stopped the graphics after a while when they were sent without a limit; one at a time halves the frame rate.
 - An iPhone draws everything and still shows a black screen when nothing else on the page changes. `src/screen.ts` nudges the canvas once a second, which cures it; `?show=0` to `4` compares other remedies, `?stats=1` shows frame rate and waiting time.
 - `src/tilt.ts` turns the camera with the phone. Permission can only be asked from a tap, so Fly does it. `node scripts/tilt.mjs` checks the angles.
 - The simulator has no WebGPU; only a real phone tells. If the graphics fail there, the page shows a report that can be copied. `?report=1` shows it always, with a status line.

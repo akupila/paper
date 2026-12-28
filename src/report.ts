@@ -14,9 +14,9 @@ export function guard(device: GPUDevice) {
   device.lost.then(i => { if (document.hidden || performance.now() - back < 3000) { location.reload(); return } gone.how = `${i.reason} "${i.message}" at: ${at()}`; if (reportNow) reportNow(); else panel(['The graphics stopped while loading', navigator.userAgent.replace(/^.*?\(/, '('), `screen ${innerWidth}x${innerHeight}x${devicePixelRatio}`, `graphics lost: ${gone.how}`, `slowest wait ${Math.round(slow.ms)} ms at: ${slow.at}`, ...said]) })      // in the background a phone takes the graphics away: then simply start again
   const Q = device.queue, old = Q.onSubmittedWorkDone.bind(Q); Q.onSubmittedWorkDone = () => { const t = performance.now(), where = at(); return old().then(v => { const ms = performance.now() - t; if (ms > slow.ms) { slow.ms = ms; slow.at = where } return v }) }
 }
-/** Pictures sent to the graphics and not finished yet. Safari on a phone shows nothing at all when new ones keep arriving before the old ones are done, and in the end gives up; so there the next picture waits its turn. `?ahead=2` lets more overlap. */
+/** Pictures sent to the graphics and not finished yet. Safari on a phone shows nothing at all when new ones keep arriving before the old ones are done, and in the end gives up; so there only two may overlap. One at a time (`?ahead=1`) is much slower: an iPhone 16 Pro then misses every second refresh. */
 export class Turns {
-  ahead = +(new URLSearchParams(location.search).get('ahead') ?? 1); wait = 0; stuck = false; private out = 0; private last = 0; private queue: GPUQueue
+  ahead = +(new URLSearchParams(location.search).get('ahead') ?? 2); wait = 0; stuck = false; private out = 0; private last = 0; private queue: GPUQueue
   constructor(device: GPUDevice) { this.queue = device.queue }
   get ready() { if (this.out >= this.ahead && performance.now() - this.last > 2500 && !document.hidden && !this.stuck) { this.stuck = true; note(`no answer from the graphics for 2.5 s, ${this.out} pictures under way`); reportNow?.() } return this.stuck || this.out < this.ahead }
   sent() { const t = this.last = performance.now(); this.out++; const back = () => { this.out--; const ms = performance.now() - t; this.wait = this.wait ? this.wait * 0.9 + ms * 0.1 : ms }; this.queue.onSubmittedWorkDone().then(back, back) }
