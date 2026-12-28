@@ -28,6 +28,7 @@ import { leave } from './menu'
 import { PHONE } from './touch'
 import { shed } from './unload'
 import { makeStick } from './stick'
+import { makeTilt } from './tilt'
 import { stage as reached } from './attempt'
 import { guard, watch, note, Turns } from './report'
 import { makeScreen, SHOW } from './screen'
@@ -76,8 +77,8 @@ export async function boot() {
   const release = () => { fl.launch(RELEASE, HEAD, 14.5 * PACE); fl.w.x = -0.15; state = 'fly'; dist = 0; follow = 0; camDir.copy(OUT); boom = 1.3 }
   const launch = () => { reached('In flight'); state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
   const card = (title: string, m: string) => { $('title').textContent = title; $('title').className = /\d/.test(title) ? 'time' : ''; $('msg').textContent = m; $('ui').classList.remove('hidden') }
-  const stick = PHONE ? makeStick(renderer.domElement) : null
-  const title = () => { reset(); card('PAPER', PHONE ? 'Drag anywhere to steer. A second finger looks around.' : 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
+  const stick = PHONE ? makeStick(renderer.domElement) : null, tilt = PHONE ? makeTilt(note) : null
+  const title = () => { reset(); card('PAPER', PHONE ? tilt!.on ? 'Drag anywhere to steer. Turn the phone to look around.' : 'Drag anywhere to steer. A second finger looks around.' : 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
   addEventListener('keydown', e => {
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); if (e.repeat) return; keys.add(e.key)
     if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'b') lens = !lens; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
@@ -85,9 +86,9 @@ export async function boot() {
   addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
   if (PHONE) {
     const row = document.createElement('div'), key = (text: string, f: () => void, big = false) => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; if (big) b.className = 'big'; row.append(b); return b }, way = () => { dir.textContent = invert ? 'Drag down to climb' : 'Drag up to climb' }
-    row.id = 'keys'; invert = localStorage.getItem('pitch') !== 'direct'; key('Cities', leave); key('Fly', () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { launch(); (navigator as any).wakeLock?.request('screen').catch(() => {}) } }, true)
+    row.id = 'keys'; invert = localStorage.getItem('pitch') !== 'direct'; key('Cities', leave); key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true)
     const quit = document.createElement('button'); quit.id = 'quit'; quit.textContent = '\u2715'; quit.setAttribute('aria-label', 'Back to the start'); quit.onclick = () => title(); $('ui').after(quit)
-    const dir = key('', () => { invert = !invert; localStorage.setItem('pitch', invert ? 'stick' : 'direct'); way() }); way(); $('msg').after(row)
+    const dir = key('', () => { invert = !invert; localStorage.setItem('pitch', invert ? 'stick' : 'direct'); way() }); way(); const turn = key('', () => { tilt!.set(!tilt!.on); felt(); if (state === 'title') title() }), felt = () => { turn.textContent = `Turn to look: ${tilt!.on ? 'on' : 'off'}` }; felt(); $('msg').after(row)
   }
   const looking = () => keys.has('Shift'), arrows = (a: string, b: string) => (keys.has('Arrow' + a) ? 1 : 0) - (keys.has('Arrow' + b) ? 1 : 0), UP = new V3(0, 1, 0)
   const end = (why: string) => { state = 'down'; downAt = t; const s = Math.round(fl.time), d = Math.hypot(fl.p.x - START.x, fl.p.z - START.z); setTimeout(() => { if (state === 'down') card(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${why} ${d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m'} away.${PHONE ? '' : ' Space to fly again, Esc for another city or weather.'}`) }, 1400) }
@@ -115,7 +116,9 @@ export async function boot() {
   /** Shift and the arrows swing the camera around the plane, which flies on by itself; let go of Shift and a spring brings it back behind. */
   const glance = { yaw: 0, pitch: 0, vy: 0, vp: 0 }, SPRING = 3.4
   const swing = (dt: number) => {
+    tilt?.update(dt)
     if (stick?.looking) { glance.yaw += stick.dx * 0.0065; glance.pitch = THREE.MathUtils.clamp(glance.pitch - stick.dy * 0.0055, -1.25, 0.95); glance.vy = glance.vp = stick.dx = stick.dy = 0; return }
+    if (tilt?.live && state !== 'title') { const k = 1 - Math.exp(-dt * 9); glance.yaw = tilt.yaw + (glance.yaw - tilt.yaw) * (1 - k); glance.pitch = tilt.pitch + (glance.pitch - tilt.pitch) * (1 - k); glance.vy = glance.vp = 0; return }
     const g = glance, held = looking(), k = 1 - Math.exp(-dt * 7)
     if (held) { g.vy += (arrows('Right', 'Left') * 2 - g.vy) * k; g.vp += (arrows('Up', 'Down') * 1.3 - g.vp) * k } else { g.vy -= (g.vy * 2 + g.yaw * SPRING) * SPRING * dt; g.vp -= (g.vp * 2 + g.pitch * SPRING) * SPRING * dt }
     g.yaw += g.vy * dt; g.pitch += g.vp * dt; if (held) { g.yaw -= Math.round(g.yaw / 6.2832) * 6.2832; const p = THREE.MathUtils.clamp(g.pitch, -1.25, 0.95); if (p !== g.pitch) { g.pitch = p; g.vp = 0 } }      // home by the shorter way round
@@ -153,10 +156,10 @@ export async function boot() {
   const dial = $('dial'); let heading = 1e9
   const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
   const tidy = shed(renderer, Object.values(city.chunks).flat())
-  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null, display = PHONE ? makeScreen(renderer.domElement) : null; let told = 0, toldAt = 0
+  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null, display = PHONE ? makeScreen(renderer.domElement) : null; let told = 0, toldAt = 0, cpu = 0
   const tick = (now: number) => {
-    const r = pace.due(now, turns?.ready); if (!r) return; frame(now, r); if (!turns) return; display!.frame(); turns.sent()
-    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); display!.second(s) } told = n; toldAt = now }
+    const r = pace.due(now, turns?.ready); if (!r) return; const c0 = performance.now(); frame(now, r); cpu += (performance.now() - c0 - cpu) * 0.1; if (!turns) return; display!.frame(); turns.sent()
+    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, prepare ${Math.round(cpu)} ms, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); display!.second(s) } told = n; toldAt = now }
   }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
@@ -178,5 +181,5 @@ export async function boot() {
   await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, show ${SHOW}, ${log.join(', ')}`).start()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
-  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, tilt, stick, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }
