@@ -84,6 +84,15 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `src/quality.ts`: adaptive quality. Starts at the level that holds 60 fps on an M2 Pro and steps down on missed frames, not on GPU time.
 - `src/pace.ts`: shows every picture for the same number of screen refreshes, so a 120 Hz screen gets an even 60 fps.
 
+## Phones
+
+Needs iOS 26 or later; Chrome and Safari use the same engine there. `src/touch.ts` decides whether this is a phone (`?phone=1` or `0` overrides it). Smaller light, shadow and sky buffers, half-size pictures (`scripts/pack_phone.py`) and a city that is revealed piece by piece keep the page within what iOS allows.
+
+- A new picture must not start before the last one is finished (`Turns` in `src/report.ts`). An iPhone's browser otherwise shows nothing, and after a while stops the graphics. This does not happen on a Mac, in Safari or in Chrome.
+- The simulator has no WebGPU; only a real phone tells. If the graphics fail there, the page shows a report that can be copied. `?report=1` shows it always, with a status line.
+- `node scripts/touch.mjs outDir city:weather` plays with fingers, upright and sideways. `PHONE=1 node scripts/memory.mjs` measures the phone's memory.
+- `scripts/publish_preview.sh` puts this branch at `/ios/` next to the published game. Publishing the game removes it again.
+
 ## Performance rules
 
 - Upload only what changed. Instances that change every frame go through `Stream` (three buffers in turn), so the CPU never overwrites what the GPU is still reading. Do not mark attributes as dynamic: three.js then uploads them every frame.

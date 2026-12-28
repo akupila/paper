@@ -155,7 +155,7 @@ export async function boot() {
   const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null; let told = 0, toldAt = 0
   const tick = (now: number) => {
     const r = pace.due(now, turns?.ready); if (!r) return; frame(now, r); if (!turns) return; turns.sent()
-    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); $('status').textContent = s } told = n; toldAt = now }
+    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); if (Q.has('report')) $('status').textContent = s } told = n; toldAt = now }
   }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
