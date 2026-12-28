@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b0908">
 <title>Paper</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M2 18 30 4 20 28 15 20z' fill='%23f3e3c8'/><path d='M30 4 15 20v8l4-5z' fill='%23b99b72'/></svg>">
 <style>
@@ -38,6 +39,44 @@
   #skies button:focus-visible{outline:2px solid #f6e9d6;outline-offset:2px}
   #menu span{font-size:clamp(24px,2.8vw,42px);font-weight:500;letter-spacing:.06em;white-space:nowrap}
   @media (prefers-reduced-motion:reduce){#menu button,#menu img{transition:none}}
+  /* phones and tablets, see src/touch.ts */
+  .touch{--t:env(safe-area-inset-top);--r:env(safe-area-inset-right);--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  .touch body{position:fixed;inset:0;overscroll-behavior:none}
+  .touch canvas{touch-action:none}
+  .touch button{font:inherit;color:inherit;touch-action:manipulation}
+  .touch #ui>div{inset:calc(var(--t) + 9vh) calc(var(--r) + 20px) calc(var(--b) + 40px) calc(var(--l) + 20px);justify-content:flex-start}
+  .touch #ui h1{font-size:clamp(38px,11vmin,84px)}
+  .touch #ui p{font-size:16px;line-height:1.4;margin:auto auto 0;max-width:34em}
+  #keys{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
+  #keys button,#go{border:0;border-radius:24px;height:48px;padding:0 20px;background:#0b0908b8;font-size:16px;font-weight:500;letter-spacing:.03em;pointer-events:auto}
+  #keys button.big{order:-1;flex-basis:100%;max-width:300px;margin:0 max(0px,50% - 150px)}
+  #keys button.big,#go{background:#f6e9d6;color:#1a1512}
+  #ui.hidden #keys button{pointer-events:none}
+  #quit{position:fixed;top:calc(var(--t) + 8px);left:calc(var(--l) + 8px);width:44px;height:44px;border:0;border-radius:50%;background:none;font-size:18px;opacity:0;pointer-events:none;transition:opacity 1.2s;text-shadow:0 0 6px #000c}
+  #ui.hidden~#quit{opacity:.6;pointer-events:auto}
+  .touch #credit{right:auto;left:calc(var(--l) + 14px);bottom:calc(var(--b) + 8px)}
+  .touch #compass{right:calc(var(--r) + 14px);bottom:calc(var(--b) + 14px)}
+  .touch #menu{bottom:calc(var(--b) + 84px)}
+  .touch #menu button{padding:0 8px 14px;justify-content:flex-end}
+  .touch #menu button.on{flex:2.4}
+  .touch #menu span{font-size:clamp(17px,2.6vw,30px);z-index:1}
+  .touch #menu::after{height:24vh}
+  .touch #skies{left:calc(var(--l) + 16px);bottom:calc(var(--b) + 20px);transform:none;flex-direction:row}
+  .touch #skies button{font-size:15px;padding:0 14px}
+  .touch #go{position:fixed;right:calc(var(--r) + 16px);bottom:calc(var(--b) + 20px);width:120px}
+  .touch #menu:not([hidden])~#credit{display:none}
+  .touch #menu:not([hidden])~#ui p{display:none}
+  @media (orientation:portrait){
+    .touch #menu{flex-direction:column;bottom:calc(var(--b) + 138px)}
+    .touch #menu button{padding:0 0 10px;min-height:0}
+    .touch #menu span{font-size:24px}
+    .touch #menu img{object-position:50% 55%}
+    .touch #menu button.on{flex:3}
+    .touch #menu:not([hidden])~#ui h1{display:none}
+    .touch #skies{left:16px;right:16px;bottom:calc(var(--b) + 78px);justify-content:space-between}
+    .touch #skies button{flex:1 1 auto;padding:0 8px;font-size:14px}
+    .touch #go{left:16px;right:16px;width:auto;bottom:calc(var(--b) + 20px)}
+  }
   #dbg{position:fixed;left:12px;top:12px;font:11px/1.5 ui-monospace,Menlo,monospace;white-space:pre;background:#0009;padding:8px 10px;border-radius:4px;display:none}
 </style>
 </head>

@@ -1,12 +1,13 @@
 import type { Post } from './post'
 import { detail3d } from './env'
+import { PHONE } from './touch'
 /** Keeps GPU time inside the frame budget: resolution, distant geometry and the least visible effects, one notch at a time with hysteresis. */
 const LEVELS = [
   { scale: 0.80, steps: 24, ao: 12, blur: 12, far: 1, name: 'ultra' }, { scale: 0.70, steps: 20, ao: 10, blur: 10, far: 1, name: 'high+' }, { scale: 0.60, steps: 16, ao: 8, blur: 9, far: 1, name: 'high' }, { scale: 0.52, steps: 15, ao: 8, blur: 8, far: 0.9, name: 'medium+' },
   { scale: 0.45, steps: 14, ao: 6, blur: 7, far: 0.8, name: 'medium' }, { scale: 0.38, steps: 12, ao: 5, blur: 6, far: 0.65, name: 'low+' }, { scale: 0.32, steps: 9, ao: 4, blur: 4, far: 0.5, name: 'low' },
 ]
 /** Holds 60 frames a second on the laptop this was made for. */
-const START = 2
+const START = PHONE ? 4 : 2
 export class Governor {
   level = START; ms = 0; gpu = 0; locked = false; post: Post
   private late = 0; private good = 0; private hold = 90; private ceiling = 0; private forget = 0; private patience = 3600

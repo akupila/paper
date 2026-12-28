@@ -222,7 +222,7 @@ export function makePost(renderer: THREE.WebGPURenderer, scene: THREE.Scene, sta
     setScale(s: number) { uFoot.value = s; uBias.value = Math.log2(s) - 0.25; sp.setResolutionScale(s); air.setResolutionScale(s * airRes.value); lit.setResolutionScale(s); gtao.resolutionScale = s * 0.5; aoBlur.setResolutionScale(s * 0.5) },
     render() {
       lensIn.autoUpdate = lens.autoUpdate = aperture.value > 0.0001      // stopped right down, the lens costs nothing
-      camera.updateMatrixWorld(); invP.value.copy(camera.projectionMatrixInverse); camW.value.copy(camera.matrixWorld); camP.value.copy(camera.position); aspect.value = camera.aspect
+      camera.updateMatrixWorld(); invP.value.copy(camera.projectionMatrixInverse); camW.value.copy(camera.matrixWorld); camP.value.copy(camera.position); aspect.value = camera.aspect; if (camera.aspect < 1) bars.value = 0      // on an upright phone they would leave a mere strip
       v.copy(SUN).multiplyScalar(1000).add(camera.position).project(camera); sunScreen.value.set(v.x * 0.5 + 0.5, 0.5 - v.y * 0.5, 0); const o = Math.max(Math.abs(v.x), Math.abs(v.y)); sunVis.value = !WX.below && camera.getWorldDirection(fwd).dot(SUN) > 0.05 ? THREE.MathUtils.clamp((1.9 - o) / 0.9, 0, 1) : 0
       renderer.getDrawingBufferSize(size); if (frame()) {
         const rt = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.getClearColor(old as any); renderer.setClearColor(0x000000, 0); renderer.setRenderTarget(paper); renderer.render(stage, eye1); renderer.setRenderTarget(rt); renderer.setClearColor(old, alpha)

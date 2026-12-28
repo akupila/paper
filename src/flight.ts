@@ -7,7 +7,8 @@ const V3 = THREE.Vector3, { clamp } = THREE.MathUtils
 /** Exact ray queries against the city's render geometry. */
 export class Collider {
   parts: { bvh: MeshBVH, box: THREE.Box3 }[]; private ray = new THREE.Ray()
-  constructor(geos: THREE.BufferGeometry[]) { this.parts = geos.map(g => { const c = new THREE.BufferGeometry(); c.setAttribute('position', g.attributes.position); c.setIndex(g.index!.clone()); return { bvh: new MeshBVH(c, { targetLeafSize: 12 } as any), box: g.boundingBox!.clone() } }) }
+  constructor(geos: THREE.BufferGeometry[]) { this.parts = geos.map(g => { const c = new THREE.BufferGeometry(); c.setAttribute('position', new THREE.BufferAttribute(g.attributes.position.array, 3));      // its own hold on the corners: the drawn mesh lets go of them, see src/phone.ts
+    c.setIndex(g.index!.clone()); return { bvh: new MeshBVH(c, { targetLeafSize: 12 } as any), box: g.boundingBox!.clone() } }) }
   cast(a: THREE.Vector3, d: THREE.Vector3, len: number): { t: number, n: THREE.Vector3 } | null {
     this.ray.origin.copy(a); this.ray.direction.copy(d); let best: any = null; const p = new V3()
     for (const q of this.parts) { if (!q.box.containsPoint(a)) { const h = this.ray.intersectBox(q.box, p); if (!h || h.distanceTo(a) > len) continue } const h: any = q.bvh.raycastFirst(this.ray, THREE.DoubleSide); if (h && h.distance <= len && (!best || h.distance < best.distance)) best = h }

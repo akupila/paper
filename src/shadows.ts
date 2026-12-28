@@ -4,6 +4,7 @@ import { SUN, MAP, uTime } from './env'
 import { ign, vnoise } from './noise'
 import { CITY } from './city'
 import { WX } from './weather'
+import { PHONE } from './touch'
 const { Fn, vec2, vec3, vec4, float, uniform, texture, Loop, int, max, min, clamp, sqrt, dot, select, ivec2, step } = T
 
 /** An orthographic sun view. `once` maps are rendered a single time at load. */
@@ -37,7 +38,7 @@ export class SunMap {
   coord(p: any) { const c = this.mat.mul(vec4(p, 1)).xyz; return vec3(c.x.mul(0.5).add(0.5), c.y.mul(-0.5).add(0.5), c.z) }
 }
 
-export const cityMap = new SunMap(16384, 4096)
+export const cityMap = PHONE ? new SunMap(8192, 2048) : new SunMap(16384, 4096)
 export const carMap = new SunMap(2048, 2048)
 export const planeMap = new SunMap(1024, 1024)
 

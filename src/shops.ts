@@ -6,7 +6,8 @@ import { hash12, vnoise, ign } from './noise'
 import { download } from './pack'
 import { reflectCity } from './gi'
 import { shade, viewDir } from './shading'
-import { picture } from './textures'
+import { picture, HALF } from './textures'
+import { PHONE } from './touch'
 import { GAIN, roomAt } from './rooms'
 import { skyRadiance } from './sky'
 import { DEEP, LAMP, WX } from './weather'
@@ -32,8 +33,8 @@ function pieces() {
 type Shops = { atlas: number[], shops: number[][] }
 /** Shop fronts with the names that are really there. The rooms behind the glass are pictures: where a line of sight meets the walls of the room is worked out, and that point looked up. */
 export async function makeShops(scene: THREE.Scene) {
-  const [data, letters] = await Promise.all([download(`${WORLD}/shops.json`).then(b => b.text()).then(t => JSON.parse(t) as Shops), download(`${WORLD}/signs.webp`).then(picture)])
-  { const t = letters; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4 }
+  const [data, letters] = await Promise.all([download(`${WORLD}/shops.json`).then(b => b.text()).then(t => JSON.parse(t) as Shops), download(`${WORLD}/signs${HALF}.webp`).then(picture)])
+  { const t = letters; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; if (PHONE) t.format = THREE.RedFormat }
   const n = data.shops.length, [AW, AH] = data.atlas, g = pieces(), put = (name: string, from: number, scale = 1) => { const a = new Float32Array(n * 4); data.shops.forEach((s, i) => { for (let k = 0; k < 4; k++) a[i * 4 + k] = s[from + k] * scale }); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4)) }
   put('iA', 0); put('iB', 4); put('iC', 8); put('iD', 12); put('iE', 16); g.instanceCount = n
   const vP = varying(vec3(0)), vN = varying(vec3(0)), vPart = varying(float(0)), vB = varying(attribute('iB', 'vec4')).setInterpolation('flat', 'first'), vC = varying(attribute('iC', 'vec4')).setInterpolation('flat', 'first'), vD = varying(attribute('iD', 'vec4')).setInterpolation('flat', 'first'), vE = varying(attribute('iE', 'vec4')).setInterpolation('flat', 'first'), vY = varying(attribute('iA', 'vec4').w).setInterpolation('flat', 'first')

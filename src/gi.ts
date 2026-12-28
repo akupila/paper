@@ -6,21 +6,26 @@ import { citySun1, citySunC } from './shadows'
 import { hash12 } from './noise'
 import { CITY, GRID } from './city'
 import { WX, DEEP, LAMP } from './weather'
+import { PHONE } from './touch'
+import { once } from './phone'
 const { Fn, vec2, vec3, vec4, float, uint, uvec3, int, uniform, texture, texture3D, textureStore, globalId, Loop, If, Break, sqrt, dot, max, min, mix, clamp, select, step, abs, normalize, smoothstep, exp } = T
 
 /** Indirect light for the whole city: L1 spherical-harmonic radiance, traced once at load through the height field. */
-const NX = 448, NY = CITY.top > 500 ? 64 : 48, H = CITY.top - 10
+const FINE = PHONE ? 2 : 1, NX = 448 / FINE, NY = (CITY.top > 500 ? 64 : 48) / FINE, H = CITY.top - 10
 export let heightTex: THREE.DataTexture, albedoTex: THREE.Texture
 let vol: any[] = []
-export let cpuHeight: Float32Array
+/** Height of a texel of the map, while the city is being set up. */
+export let cpuHeight: (i: number) => number
 export const HRES = 4096
+/** The heights are read while the city is set up, and never again. */
+export const dropHeight = () => { cpuHeight = () => 0 }
 
 export function halfToFloat(src: Uint16Array) { const o = new Float32Array(src.length); for (let i = 0; i < o.length; i++) o[i] = src[i] ? THREE.DataUtils.fromHalfFloat(src[i]) : 0; return o }
 export function setHeight(src: Uint16Array, albedo: THREE.Texture) {
-  cpuHeight = halfToFloat(src)
+  cpuHeight = i => src[i] ? THREE.DataUtils.fromHalfFloat(src[i]) : 0
   const n = HRES / 2, half = new Uint16Array(n * n)
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * 2 * HRES + x * 2; half[y * n + x] = THREE.DataUtils.toHalfFloat(Math.max(cpuHeight[i], cpuHeight[i + 1], cpuHeight[i + HRES], cpuHeight[i + HRES + 1])) }
-  heightTex = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType); heightTex.minFilter = heightTex.magFilter = THREE.NearestFilter; heightTex.needsUpdate = true
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * 2 * HRES + x * 2; half[y * n + x] = THREE.DataUtils.toHalfFloat(Math.max(cpuHeight(i), cpuHeight(i + 1), cpuHeight(i + HRES), cpuHeight(i + HRES + 1))) }
+  heightTex = new THREE.DataTexture(half, n, n, THREE.RedFormat, THREE.HalfFloatType); heightTex.minFilter = heightTex.magFilter = THREE.NearestFilter; heightTex.needsUpdate = true; once(heightTex)
   albedoTex = albedo; albedo.colorSpace = THREE.SRGBColorSpace; albedo.flipY = false; albedo.minFilter = THREE.LinearFilter; albedo.generateMipmaps = false
 }
 export const mapUV = (p: any) => p.xz.div(MAP).add(0.5)
@@ -94,8 +99,8 @@ export async function bakeGI(renderer: THREE.WebGPURenderer, progress: (f: numbe
   let prev: any[] | null = null
   for (let bounce = 0; bounce < 3; bounce++) {
     const out = [make(), make(), make()], node = build(out, prev)
-    for (let s = 0; s < NY; s++) { slab.value = s; renderer.compute(node); { await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress((bounce * NY + s) / (3 * NY)) } }
-    prev = out; vol = out
+    for (let s = 0; s < NY; s++) { slab.value = s; renderer.compute(node); if (s % (FINE * 2 - 1) === 0 || s === NY - 1) { await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress((bounce * NY + s) / (3 * NY)) } }
+    prev?.forEach(t => t.dispose()); prev = out; vol = out
   }
 }
 

@@ -5,6 +5,8 @@ import { heightTex } from './gi'
 import type { Traffic } from './traffic'
 import type { Pack } from './pack'
 import { CITY } from './city'
+import { PHONE } from './touch'
+import { once } from './phone'
 const { texture3D, uniform, vec3, vec4, select, abs, max, Fn } = T
 
 /* D3Q19 lattice Boltzmann with a Smagorinsky sub-grid model.
@@ -107,7 +109,7 @@ export function unpackWind(p: Pack<{ size: number[], step: number }>) {
   return o
 }
 
-const N = [80, 56, 80], DX = 1.5
+const N = PHONE ? [56, 40, 56] : [80, 56, 80], DX = 1.5
 const uOrigin = uniform(new THREE.Vector3()); let baseTex: THREE.Data3DTexture, liveTex: any
 /** Air velocity (m/s) anywhere in the city: live solver near the plane, baked field elsewhere. */
 export const windAt = Fn(([p]: any) => {
@@ -117,7 +119,7 @@ export const windAt = Fn(([p]: any) => {
 export class LiveWind {
   s: Solver; cell = [0, 0, 0]; t = 0; probe: GPUComputePipeline; pub: GPUBuffer; pbg: GPUBindGroup; po: GPUBuffer; ring: { b: GPUBuffer, busy: boolean }[]; pv = new Float32Array(40); samples = new Float32Array(32); fresh = false; first = true
   constructor(r: THREE.WebGPURenderer, base: Uint16Array) {
-    baseTex = new THREE.Data3DTexture(base, BASE[0], BASE[1], BASE[2]); baseTex.type = THREE.HalfFloatType; baseTex.format = THREE.RGBAFormat; baseTex.minFilter = baseTex.magFilter = THREE.LinearFilter; baseTex.needsUpdate = true; liveTex = store3(N[0], N[1], N[2])
+    baseTex = new THREE.Data3DTexture(base, BASE[0], BASE[1], BASE[2]); baseTex.type = THREE.HalfFloatType; baseTex.format = THREE.RGBAFormat; baseTex.minFilter = baseTex.magFilter = THREE.LinearFilter; baseTex.needsUpdate = true; once(baseTex); liveTex = store3(N[0], N[1], N[2])
     const out = gpuTex(r, liveTex); this.s = new Solver(r, N, DX, true, gpuTex(r, baseTex), out); this.s.F[12] = 1 / 60 / DX; const d = this.s.dev, U = GPUBufferUsage
     this.probe = d.createComputePipeline({ layout: 'auto', compute: { module: d.createShaderModule({ code: PROBE }), entryPoint: 'main' } }); this.pub = d.createBuffer({ size: 160, usage: U.UNIFORM | U.COPY_DST }); this.po = d.createBuffer({ size: 128, usage: U.STORAGE | U.COPY_SRC })
     this.ring = [0, 1, 2, 3].map(() => ({ b: d.createBuffer({ size: 128, usage: U.COPY_DST | U.MAP_READ }), busy: false }))

@@ -1,4 +1,5 @@
 import { isFullscreen } from './fullscreen'
+import { PHONE } from './touch'
 import { CITIES, cityOf, type CityId } from './city'
 import { WEATHERS, weatherOf, type WeatherId } from './weather'
 
@@ -14,7 +15,7 @@ export function showMenu() {
   const panels = CITIES.map((id, i) => {
     const b = document.createElement('button'), n = document.createElement('span'); n.textContent = cityOf(id).name
     for (const w of WEATHERS) { const i = new Image(); i.alt = ''; i.dataset.sky = w; b.append(i) }
-    b.append(n); b.onclick = () => go(id); b.onpointerenter = () => mark(i); b.onfocus = () => mark(i); root.append(b); return b
+    b.append(n); b.onclick = () => PHONE ? mark(i) : go(id); b.onpointerenter = () => mark(i); b.onfocus = () => mark(i); root.append(b); return b
   })
   /** Pictures are fetched when their weather is first chosen, in the size this screen needs. The old ones stay until the new ones are ready. */
   const size = innerHeight * devicePixelRatio > 2100 ? '' : '-s', fetchSky = (w: WeatherId) => Promise.allSettled([...root.querySelectorAll<HTMLImageElement>(`img[data-sky=${w}]`)].map((i, k) => { if (!i.getAttribute('src')) i.src = `${import.meta.env.BASE_URL}menu/${CITIES[k]}-${w}${size}.avif`; return i.decode() }))
@@ -23,6 +24,7 @@ export function showMenu() {
   const skies = WEATHERS.map(w => { const b = document.createElement('button'); b.textContent = weatherOf(w).name; b.setAttribute('role', 'radio'); b.tabIndex = -1; b.onclick = () => choose(w); bar.append(b); return b })
   const choose = (w: WeatherId) => { sky = w; localStorage.setItem('weather', w); skies.forEach((b, i) => b.setAttribute('aria-checked', String(WEATHERS[i] === w))); fetchSky(w).then(() => { if (sky === w) root.dataset.sky = w }) }
   root.after(bar); choose(sky)
+  if (PHONE) { const f = document.createElement('button'); f.id = 'go'; f.textContent = 'Fly'; f.onclick = () => go(CITIES[at]); bar.after(f) }
   addEventListener('keydown', e => {
     const v = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
     if (!frame && v) { e.preventDefault(); choose(WEATHERS[(WEATHERS.indexOf(sky) + v + WEATHERS.length) % WEATHERS.length]); return }
