@@ -86,14 +86,15 @@ function fountains(city: City) {
     const H = select(b.x.lessThan(0.5), arc, select(b.x.lessThan(1.5), ring, high)).toVar(), lean = select(b.x.lessThan(0.5), sin(t.mul(0.8).add(ph.mul(2))).mul(0.40).mul(w2), select(b.x.lessThan(1.5), 0.32, 0)), out = vec3(cos(ph), 0, sin(ph).negate())
     const u = p.y, y = u.mul(H), base = a.xyz.add(out.mul(lean.mul(y))).add(vec3(-0.42, 0, -0.9).mul(u.mul(u).mul(H).mul(0.05))).add(vec3(0, 1, 0).mul(select(mirror, y.negate(), y))).toVar()
     const to = cameraPosition.sub(base), side = normalize(vec3(to.z, 0, to.x.negate())), far = length(to), wide = max(u.mul(H).mul(0.052).add(0.34), far.mul(0.0014)), W = base.add(side.mul(p.x).mul(wide)), clip = T.cameraProjectionMatrix.mul(T.cameraViewMatrix).mul(vec4(W, 1)).toVar()
-    const cut = cameraPosition.y.div(max(cameraPosition.y.sub(W.y), 0.01)), F = pow(float(1).sub(clamp(cameraPosition.y.div(far), 0, 1)), 3).mul(0.7).add(0.06)
-    vQ.assign(vec4(p.xy, H, b.y)); vZ.assign(vec3(clip.w, select(mirror, 1, 0), cut)); vI.assign(mix(vec3(1, 0.80, 0.55), select(b.x.lessThan(0.5), uB, uA).add(0.25), 0.42).mul(exp(far.mul(-0.0006))).mul(float(0.28).div(wide.mul(0.7).add(0.28)).add(0.35)).mul(select(mirror, F, 1))); return clip
+    const F = pow(float(1).sub(clamp(cameraPosition.y.div(far), 0, 1)), 3).mul(0.7).add(0.06)
+    vQ.assign(vec4(p.xy, H, b.y)); vZ.assign(vec3(clip.w, select(mirror, 1, 0), W.y)); vI.assign(mix(vec3(1, 0.80, 0.55), select(b.x.lessThan(0.5), uB, uA).add(0.25), 0.42).mul(exp(far.mul(-0.0006))).mul(float(0.28).div(wide.mul(0.7).add(0.28)).add(0.35)).mul(select(mirror, F, 1))); return clip
   })()
   m.colorNode = Fn(() => {
-    const u = vQ.y, H = vQ.z, z = sceneZ(), water = vZ.x.mul(vZ.z), soft = select(vZ.y.greaterThan(0.5), smoothstep(0.035, 0.01, abs(z.sub(water)).div(water)), clamp(z.sub(vZ.x).add(0.6).div(1.2), 0, 1))
+    // a jet is hidden by whatever stands in front of it; its reflection shows only where the eye really meets the lake, 1.8 m below the streets
+    const u = vQ.y, H = vQ.z, z = sceneZ(), water = vZ.x.mul(cameraPosition.y.add(1.8)).div(max(cameraPosition.y.sub(vZ.z), 0.01)), soft = select(vZ.y.greaterThan(0.5), smoothstep(0.014, 0.006, abs(z.sub(water)).div(water)), clamp(z.sub(vZ.x).add(0.6).div(1.2), 0, 1))
     const up = u.mul(H).mul(0.55), n = vnoise(vec2(vQ.x.mul(1.7).add(vQ.w.mul(50)), up.sub(uTime.mul(6)))).mul(0.65).add(vnoise(vec2(vQ.x.mul(4).add(vQ.w.mul(90)), up.mul(2.3).sub(uTime.mul(9)))).mul(0.45))
     const body = exp(vQ.x.mul(vQ.x).mul(mix(7, 3, u))).reciprocal().mul(smoothstep(1, 0.65, abs(vQ.x))), top = smoothstep(1, 0.72, u.add(n.mul(0.22))), light = mix(2.8, 0.75, pow(u, 0.6))
-    return vec4(vI.mul(body).mul(top).mul(n.add(0.25)).mul(light).mul(vec3(...LAMP)), 1)
+    return vec4(vI.mul(body).mul(top).mul(soft).mul(n.add(0.25)).mul(light).mul(vec3(...LAMP)), 1)
   })()
   add(quads(A, B, 2), m)
 }
