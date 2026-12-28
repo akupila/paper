@@ -47,19 +47,19 @@ export async function boot() {
   await renderer.init(); document.body.prepend(renderer.domElement); if (PHONE) guard((renderer.backend as any).device)
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
   const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
-  progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
+  progress.seen = f => msg(`Downloading ${CITY.name} ${Math.round(f * 100)}%`); msg(`Downloading ${CITY.name}`)
   const baking = Q.has('bakewind'), loading = loadModels(), [city, , models, base, , boats] = await Promise.all([loadCity(), loadTextures(), loading, baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind), baking ? null : makeShops(scene), baking ? null : makeBoats(scene, loading)]); progress.seen = null; mark('load')
   if (baking) {
     const w = await bakeCityWind(renderer, f => msg(`Solving wind ${Math.round(f * 100)}%`)), u8 = new Uint8Array(w.buffer); let s = ''; for (let i = 0; i < u8.length; i += 32766) s += btoa(String.fromCharCode(...u8.subarray(i, i + 32766)))
     const g = THREE.DataUtils.fromHalfFloat, stat = [1, 4, 10, 22, 30].map(y => { let m = 0, up = 0, mx = 0, n = 0; for (let z = 40; z < 216; z++) for (let x = 40; x < 216; x++) { const o = ((z * BASE[1] + y) * BASE[0] + x) * 4, a = g(w[o]), b = g(w[o + 1]), c = g(w[o + 2]); m += Math.hypot(a, c); up = Math.max(up, b); mx = Math.max(mx, Math.hypot(a, b, c)); n++ } return `h=${y * 14 + 7}: mean ${(m / n).toFixed(2)} max ${mx.toFixed(2)} updraft ${up.toFixed(2)}` })
     Object.assign(window as any, { __windStats: stat, __wind: s }); return
   }
-  msg('Growing clouds'); await bakeSky(renderer, () => {}); mark('sky')
+  msg('Ray marching clouds'); await bakeSky(renderer, () => {}); mark('sky')
   const cullOuter = buildWorld(scene, city); scene.add(makeSkyMesh())
   const props = makeProps(scene, city, models), traffic = makeTraffic(scene, city, models)
-  msg('Casting shadows'); await step(); fitCity(); if (PHONE) await cityMap.renderInParts(renderer); else cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
-  await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
-  msg('Letting the wind in'); await step()
+  msg('Rendering shadow map'); await step(); fitCity(); if (PHONE) await cityMap.renderInParts(renderer); else cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
+  await bakeGI(renderer, f => msg(`Tracing global illumination ${Math.round(f * 100)}%`)); mark('light')
+  msg('Building collision BVH'); await step()
   const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), airliners = makeAirliners(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
   const plane = makePlane(), stage = new THREE.Scene(); stage.add(plane.mesh); const collider = new Collider([...city.chunks.buildings, ...landmarkGeo(models)]), fl = Object.assign(new Flight(collider), { wash }), street = new Collider([...city.chunks.ground, ...city.chunks.farGround]); mark('wind+collision')
   const post = makePost(renderer, scene, stage, camera, 0.56, chopper?.rotor), gov = new Governor(post, Q.has('level') ? +Q.get('level')! : undefined), timer = new THREE.GPUTimer(renderer)
@@ -165,18 +165,17 @@ export async function boot() {
   const frame = (now: number, refreshes = 0) => {
     const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; glow.begin(fl.p); simulate(dt); uBefore.value = uTime.value; uTime.value = t; show.update(t); if (chopper) { chopper.update(t); wash.rotor(t, chopper.hub, chopper.axis, chopper.right, chopper.speed) } fixed(); glow.commit(); if (!free) chase(dt); if (free) { post.bars.value = 0; if (Q.has('far')) { post.focus.value = FOCUS; post.nearK.value = 0; post.aperture.value = FAR * FOCUS } else post.aperture.value = 0 }
     uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
-    const timed = !busy && n % 6 === 0 && (!PHONE || Q.has('timer')); if (timed) { busy = true; timer.begin() }
+    const timed = ready && !busy && n % 6 === 0 && (!PHONE || Q.has('timer')); if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    if (turns) gov.gpu = turns.wait; gov.frame(raw, refreshes / pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
+    if (turns) gov.gpu = turns.wait; if (ready) gov.frame(raw, refreshes / pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
   reset(); msg('Compiling shaders'); await step(); const done = () => (renderer.backend as any).device.queue.onSubmittedWorkDone() as Promise<void>
-  if (PHONE) {      // the first picture is built up a few things at a time: preparing everything at once takes more memory than a phone gives
-    const hidden = new Map<THREE.Object3D, number>(); for (const s of [scene, motes.scene]) s.traverse(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) { hidden.set(o, o.layers.mask); o.layers.mask = 0 } })
-    const all = [...hidden], N = 4
-    for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Compiling shaders ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
-  }
+  // the first picture is built up a few things at a time: it shows how far this has got, and preparing everything at once takes more memory than a phone gives
+  const hidden = new Map<THREE.Object3D, number>(); for (const s of [scene, motes.scene]) s.traverse(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) { hidden.set(o, o.layers.mask); o.layers.mask = 0 } })
+  const all = [...hidden], N = PHONE ? 4 : Math.ceil(all.length / 24)
+  for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Compiling shaders ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
   frame(performance.now()); await done(); tidy()
   await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, show ${SHOW}, ${log.join(', ')}`).start()
   renderer.setAnimationLoop(tick); ready = true; if (go) go.disabled = false; if (auto) launch(); else title(); $('shade').style.opacity = '0'

@@ -70,9 +70,12 @@
   .touch #menu:not([hidden])~#ui p{display:none}
   @media (orientation:portrait){
     .touch #menu{flex-direction:column;bottom:calc(var(--b) + 138px)}
-    .touch #menu button{padding:0 0 10px;min-height:0}
+    .touch #menu button{padding:0 18px 9px;min-height:0;align-items:flex-start}
+    .touch #menu button::after{content:'';position:absolute;inset:0;background:linear-gradient(12deg,#000a,#0000 55%);pointer-events:none}
+    .touch #menu::after{display:none}
     .touch #menu span{font-size:24px}
-    .touch #menu img{object-position:50% 55%}
+    .touch #menu img{object-position:50% 50%}
+    .touch #menu button:not(.on) img{filter:brightness(.66) saturate(.62)}
     .touch #menu button.on{flex:3}
     .touch #menu:not([hidden])~#ui h1{display:none}
     .touch #skies{left:16px;right:16px;bottom:calc(var(--b) + 78px);justify-content:space-between}

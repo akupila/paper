@@ -35,7 +35,7 @@ One city at a time: `uv run scripts/build_city.py paris`, `uv run scripts/shops.
 2. Position, launch deck, wind and ground colours in `cities.json`.
 3. Materials, street widths and guessed heights in the `STYLE` table of `scripts/build_city.py`.
 4. The tower, its deck and any local props as a function in `scripts/build_landmarks.py`.
-5. Its id in `CITIES` in `src/city.ts`, and its two camera positions in `scripts/menu_shots.mjs`, which renders the menu pictures into `data/menu/`; `scripts/pack_images.py` makes the small versions.
+5. Its id in `CITIES` in `src/city.ts`, and its camera positions in `scripts/menu_shots.mjs`, which renders the menu pictures into `data/menu/`: tall ones for cities side by side, and wide ones from afar for upright phones; `scripts/pack_images.py` makes the small versions.
 
 Each city needs two launch decks: one facing the evening sun, and `morning` on the opposite side.
 
