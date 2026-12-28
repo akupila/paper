@@ -720,12 +720,6 @@ for g in polys(green):
     for _ in range(int(g.area/75)):
         q = Point(rng.uniform(x0, x1), rng.uniform(y0, y1))
         if g.contains(q) and not SL.on_lawn(CITY, q.x, q.y): props['tree'].append((q.x, .2, -q.y, rng.uniform(0, 6.28), *([rng.uniform(.8, 1.5)]*3)))
-for p in isec:   # signal masts on two opposite corners
-    j = rtree.nearest(p); r = big[j]
-    for sx, sn in ((1, 1), (-1, -1)):
-        for d in np.arange(6, 22, 1.0):
-            a = math.pi/4 - GRID_ROT; x, n = p.x + math.cos(a)*d*sx, p.y + math.sin(a)*d*sn
-            if not Rp.contains(Point(x, n)): props['signal'].append((x, .16, -n, rng.randrange(2)*math.pi/2 + GRID_ROT, 1, 1, 1)); break
 if STYLE.get('signs'):      # vertical signs, stacked up the corners of the smaller buildings on busy streets
     props['sign'] = []; busy = STRtree([r['l'] for r in big if r['w'] >= 9])
     for r in B:
@@ -755,7 +749,7 @@ halts = lambda k, v: [Point(P(e)) for e in life if e['type'] == 'node' and e['ta
 bstop = halts('highway', 'bus_stop'); tstop = halts('railway', 'tram_stop') if tramway else []; props['shelter'] = []; props['waiting'] = []; side = -1 if CFG['leftHand'] else 1; roadway = R
 if tramway:
     transit += SL.trams(tramway, tstop); tl = STRtree([LineString(w) for w in tramway]); near_track = lambda q, d: len(tl.query(Point(q[0], -q[2]), 'dwithin', d)) > 0
-    for k, d in dict(parked=2.45, lamp=1.75, tree=2.2, signal=1.8).items(): n0 = len(props[k]); props[k] = [q for q in props[k] if not near_track(q, d)]; print(k, 'moved off the tram tracks', n0 - len(props[k]))
+    for k, d in dict(parked=2.45, lamp=1.75, tree=2.2).items(): n0 = len(props[k]); props[k] = [q for q in props[k] if not near_track(q, d)]; print(k, 'moved off the tram tracks', n0 - len(props[k]))
     roadway = unary_union([R, *[LineString(w).buffer(1.45) for w in tramway]]); walls = STRtree(solid_)
     ok_ = shapely.prepared.prep(R.buffer(.35)); props['wire'], props['pole'] = SL.wires(tramway, walls, clip.buffer(-8), lambda p: not ok_.contains(Point(p)) and not near_track((p[0], 0, -p[1]), 1.7) and not len(btree.query(Point(p), 'dwithin', .4)))
 for pts, lines in ((tstop, [LineString(w) for w in tramway]), (bstop, [r['l'] for r in big if r['w'] >= 7])):
@@ -770,6 +764,23 @@ for t in traffic:       # where buses pull in: stops on the kerb side of a lane
         if 30 < s < l.length-30 and d > 0: t['bus'].append(round(s, 1))
     t['bus'] = [s for i, s in enumerate(sorted(t['bus'])) if i == 0 or s - sorted(t['bus'])[i-1] > 40]; nb += len(t['bus'])
 print('bus stops on lanes', nb, 'on', sum(1 for t in traffic if t['bus']), 'of', len(traffic), 'paths')
+import roadnet as RN
+heads = [P(e) for e in osm if e['type'] == 'node' and e['tags'].get('highway') == 'traffic_signals']; holes = {tuple(np.round(P(e['geometry'][k]), 1)) for e in osm if e['type'] == 'way' and e.get('tags', {}).get('highway') in W and e['tags'].get('tunnel') == 'yes' for k in (0, -1)}
+net = RN.build(big, heads, [q.coords[0] for q in bstop], holes, side, speeds=dict(trunk=16, primary=12.5, secondary=12, tertiary=10.5, residential=8.5, unclassified=8.5, primary_link=9, secondary_link=9, trunk_link=10), wave=(math.sin(GRID_ROT), math.cos(GRID_ROT)))
+props['signal'] = []; net['heads'] = []      # one mast per approach: New York hangs them across the junction, the others stand them at the line
+for h in net.pop('_heads'):
+    done = False
+    for c, f, w, n in ((h['far'], h['near']) if NYC else (h['near'], h['far'])):
+        for back in (0, 1.5, 3, -1.5, 5, -3):
+            for o in np.arange(n*1.55+.6, n*1.55+9, .5):
+                o_ = o*side; x, y_ = c[0]+f[1]*o_+f[0]*(back if NYC else -back), c[1]-f[0]*o_+f[1]*(back if NYC else -back); q = Point(x, y_)
+                if Rp.contains(q) or roadway.distance(q) < .35: continue
+                if len(btree.query(q, 'dwithin', .3)): break
+                f0 = h['near'][1]; props['signal'].append((x, .16, -y_, math.atan2(f0[1], f0[0]), 1, 1, 1)); net['heads'].append([round(x, 2), round(-y_, 2), round(math.atan2(f0[1], f0[0]), 3), h['j'], h['ph'], round(o-n*1.55/2, 1)]); done = True; break
+            if done: break
+        if done: break
+print('traffic lights', len(net['heads']))
+if len(sys.argv) > 2 and sys.argv[2] == 'net': json.dump(net, open(f'{OUT}/net.json', 'w'), separators=(',', ':')); sys.exit()
 if CITY == 'helsinki':       # ploughed snow along the kerbs, with gaps where people cross and trams stop
     k = random.Random(23); gap = STRtree([Point(P(e)) for e in osm if e['type'] == 'node' and e.get('tags', {}).get('highway') in ('crossing', 'traffic_signals')]+bstop+tstop+isec); props['bank'] = []
     for g in polys(R):
@@ -875,9 +886,17 @@ def emit(S):
     v = np.array(S.v, np.float32); n = np.zeros((len(v), 4), np.int8); n[:, :3] = np.round(np.array(S.n)*127)
     return dict(pos=put(v), nor=put(n), uv=put(np.array(S.w, np.float32)), bld=put(np.array(S.b, np.uint8)), col=put(np.clip(np.array(S.c), 0, 255).astype(np.uint8)), idx=put(np.array(S.i, np.uint32)),
                 min=[float(x) for x in v.min(0)], max=[float(x) for x in v.max(0)])
+if props['parked']:       # nobody parks away from the kerb, in a lane, or on top of another car (streets mapped side by side share a middle)
+    edge = STRtree([LineString(g.coords[i:i+40]) for q in polys(R) for g in (q.exterior, *q.interiors) for i in range(0, len(g.coords)-1, 39)]); lanes_ = STRtree([LineString([(x, -z) for x, z in (l['p'] if isinstance(l['p'][0], (list, tuple)) else zip(l['p'][::2], l['p'][1::2]))]) for l in net['lanes']]); kept = []; ptree = STRtree([Point(q[0], -q[2]) for q in props['parked']]); out_ = set()
+    for i, q in enumerate(props['parked']):
+        c = Point(q[0], -q[2]); fx, fn = math.cos(q[3]), math.sin(q[3])
+        if not len(edge.query(c, 'dwithin', 1.75)) or len(lanes_.query(c, 'dwithin', 1.95)) or any(j < i and j not in out_ and abs((d := (props['parked'][j][0]-q[0], q[2]-props['parked'][j][2]))[0]*fx+d[1]*fn) < 5.1 and abs(d[1]*fx-d[0]*fn) < 2.1 for j in ptree.query(c, 'dwithin', 5.6)): out_.add(i)
+        else: kept.append(q)
+    print('parked cars', len(kept), 'in the way', len(out_)); props['parked'] = kept
+import pickle; pickle.dump(dict(B=[dict(p=r['p'], h=r['h'], mn=r['mn'], s=r['s'], c=r['c'], home=bool(r.get('home')), model=bool(r.get('model')), id=r['id'], part=r['part']) for r in B], R=R, land=land, frontages=0), open(f'{OUT}/plan.pkl', 'wb'))      # for scripts/shops.py
 meta['buildings'] = [emit(S) for S in sinks.values()]; meta['ground'] = [emit(S) for S in gsinks.values()]; meta['far'] = [emit(far)]; meta['farGround'] = [emit(fl)]
 meta['props'] = {k: put(np.array(v, np.float32)) for k, v in props.items()}
-meta['traffic'] = traffic; meta['trains'] = trains; meta['transit'] = transit; meta['walks'] = walks; meta['mapSize'] = MAP_SIZE; meta['mapRes'] = MAP_RES
+meta['traffic'] = [t for t in traffic if t.get('y')]; meta['net'] = net; meta['trains'] = trains; meta['transit'] = transit; meta['walks'] = walks; meta['mapSize'] = MAP_SIZE; meta['mapRes'] = MAP_RES
 json.dump(meta, open(f'{OUT}/city.json', 'w'), separators=(',', ':'))
 tot = lambda L: (sum(m['pos'][1]//3 for m in L), sum(m['idx'][1]//3 for m in L))
 print('buildings v/t', tot(meta['buildings']), 'ground', tot(meta['ground']), 'far', tot(meta['far']), 'MB', off/1e6)

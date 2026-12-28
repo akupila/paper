@@ -10,6 +10,7 @@ import { withMirror } from './mirror'
 import { CITY, GRID } from './city'
 import { LAKE, ledWall } from './event'
 import { WX, DEEP, LAMP } from './weather'
+import { GAIN, ROOMS, roomAt } from './rooms'
 import { snowAlbedo, snowNormal, snowCover, grain } from './snow'
 const { Fn, vec2, vec3, float, int, attribute, varying, positionWorld, If, floor, fract, fwidth, max, min, abs, clamp, mix, select, step, smoothstep, dot, normalize, round, pow, exp, length } = T
 
@@ -133,7 +134,9 @@ export function buildingMaterial(far = false) {
         // whole office floors work late under neutral light; homes are warm, and here and there a television flickers
         const warm = mix(mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.80, 0.58), select(G, office.mul(0.5).add(0.6), h2.x)), vec3(0.34, 0.55, 1.0).mul(vnoise(vec2(uTime.mul(5), h.y.mul(90))).mul(0.8).add(0.5)), tv).mul(vec3(...LAMP)).toVar()
         const power = select(shop, h.y.mul(1.2).add(1.9), select(G, h.y.mul(0.5).add(0.9), mix(0.45, 2.3, h.y.mul(h.y)))), blind = select(shop, 0, step(0.35, h2.y).mul(h2.x.mul(0.75)))
-        If(px.lessThan(0.22).and(dist.lessThan(far ? 0 : 420)), () => {
+        If(shop.and(dist.lessThan(far ? 0 : 420)), () => {      // shops share the pictures of scripts/rooms.py
+          const wide = hw.x.div(3), tall = hw.y.div(1.65); room.assign(roomAt(vec2(q.x.div(wide), q.y.div(tall)).clamp(vec2(-2.99, -1.64), vec2(2.99, 1.64)), vt.negate().div(vec2(wide, tall)), floor(h2.x.mul(ROOMS * 2 - 0.01)), select(h2.y.greaterThan(0.5), 1, -1), px.div(wide)).mul(GAIN).mul(vec3(...LAMP)).mul(lit.mul(0.95).add(0.05)))
+        }).ElseIf(px.lessThan(0.22).and(dist.lessThan(far ? 0 : 420)), () => {
           const dep = select(shop, 6, 4.2), hx = bw.mul(select(G, 1.5, 0.75)).max(1.6), hy = select(shop, 1.75, fh.mul(0.46)), rd = vec3(vt.negate(), -1), ro = vec3(q, 0)
           const sgx = select(rd.x.lessThan(0), -1, 1), sgy = select(rd.y.lessThan(0), -1, 1)
           const tx = hx.sub(ro.x.mul(sgx)).max(0.05).div(abs(rd.x).max(1e-3)), ty = hy.sub(ro.y.mul(sgy)).max(0.05).div(abs(rd.y).max(1e-3)), t = min(min(tx, ty), dep).toVar(), hp = ro.add(rd.mul(t)).toVar()
@@ -142,13 +145,6 @@ export function buildingMaterial(far = false) {
           const lampv = isCeil.and(rd.y.greaterThan(0)).and(abs(fract(hp.x.mul(0.6)).sub(0.5)).lessThan(0.14)).and(abs(fract(hp.z.mul(0.5)).sub(0.5)).lessThan(0.28))
           const surf = select(isCeil, select(rd.y.greaterThan(0), vec3(0.62), vec3(0.13, 0.085, 0.055)), select(furn, vec3(0.09, 0.065, 0.05), select(pic, vec3(0.18, 0.12, 0.10), wc))).toVar()
           const ld = length(hp.sub(vec3(0, hy.mul(0.7), dep.mul(-0.5)))), day = amb.mul(exp(hp.z.mul(0.5))).mul(0.5)
-          If(shop, () => {                                                // stocked displays, shelving and counters
-            const hx2 = select(isBack, hp.x, hp.z), row = floor(hp.y.mul(2.1)), col2 = floor(hx2.mul(5.5).add(hash12(vec2(row, seed)).mul(7))), hs = hash22(vec2(col2, row).add(cell.mul(3.7)).add(seed)), top2 = hs.x.mul(0.5).add(0.32)
-            const on = smoothstep(0.03, -0.03, fract(hp.y.mul(2.1)).sub(top2)).mul(smoothstep(0.5, 0.4, abs(fract(hx2.mul(5.5)).sub(0.5)))).mul(smoothstep(hy.mul(0.75), hy.mul(0.7), hp.y))
-            const tone = mix(vec3(0.34, 0.27, 0.20), vec3(0.42).add(hs.y.mul(6.28).add(vec3(0, 2.1, 4.2)).cos().mul(0.10)), 0.4).mul(hs.y.mul(0.8).add(0.35)), bay = smoothstep(0.46, 0.49, abs(fract(hx2.div(1.6)).sub(0.5)))
-            const goods = mix(mix(vec3(0.20, 0.145, 0.10), tone, on.mul(0.75)), vec3(0.09, 0.065, 0.05), bay)
-            surf.assign(select(isCeil.not(), goods, surf))
-          })
           room.assign(surf.mul(lit.mul(power).mul(warm).mul(float(2.6).div(ld.mul(ld).mul(0.35).add(1))).add(day)).add(select(lampv, warm.mul(lit).mul(power).mul(5), 0)))
         }).Else(() => { room.assign(warm.mul(lit).mul(power).mul(0.46).add(amb.mul(select(G, 0.16, 0.07)))) })
         const blindMask = step(hw.y.sub(hw.y.mul(2).mul(blind)), q.y), slat = mix(1, abs(fract(q.y.mul(18)).sub(0.5)).add(0.62), smoothstep(0.03, 0.008, f.y))

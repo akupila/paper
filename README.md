@@ -20,7 +20,7 @@ Space launches the plane. Left/right bank, up lowers the nose, down raises it, a
     pnpm assets:build   # all cities: mesh, traffic paths, height map, Blender models; then packs them
     pnpm assets:wind    # citywide wind solve; needs `pnpm dev` running; then packs again
 
-One city at a time: `uv run scripts/build_city.py paris`, `$BLENDER --background --python scripts/build_landmarks.py -- paris`, `node scripts/bake_wind.mjs paris`. Rerun the wind whenever a city's buildings change, and finish with `node scripts/pack.mjs paris` (and `uv run scripts/pack_images.py paris` for ground colours and menu pictures): the scripts write to `data/world`, the game only reads the packed files in `public/`.
+One city at a time: `uv run scripts/build_city.py paris`, `uv run scripts/shops.py paris`, `$BLENDER --background --python scripts/build_landmarks.py -- paris`, `node scripts/bake_wind.mjs paris`. Rerun the wind whenever a city's buildings change, and finish with `node scripts/pack.mjs paris` (and `uv run scripts/pack_images.py paris` for ground colours and menu pictures): the scripts write to `data/world`, the game only reads the packed files in `public/`.
 
 ## What gets downloaded, and when
 
@@ -63,6 +63,8 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `scripts/build_city.py` turns map data into meshes with facade coordinates, party walls, curbs, markings and props.
 - `src/sky.ts`, `src/gi.ts`, `src/shadows.ts`: the sun never moves, so sky, clouds, bounced light and city shadows are computed once at load.
 - `src/facade.ts`: windows, interiors and glass reflections, all procedural.
+- `scripts/shops.py`: every shop, cafe, bank and hotel on the map gets a front on the nearest free wall, with its name over the door. The lettering is set in free fonts and the company's colours, without logo artwork, and stored as distance fields (`signs.webp`). `scripts/rooms.py` renders the rooms behind the glass in Blender; `src/shops.ts` draws the fronts and `src/rooms.ts` looks into the rooms with one texture read.
+- `scripts/roadnet.py`: lanes, junctions, ways through them and the phases of the traffic lights, from the mapped streets. `src/roads.ts` drives on it: cars queue, change lanes, give way, and pull aside for sirens. `scripts/signals.py` and `src/signals.ts` are the masts and their lamps, lit by the same clock.
 - `src/wind.ts`: D3Q19 lattice Boltzmann solver. Coarse and baked for the whole city, 1.5 m and live around the plane.
 - `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.
 - `scripts/streetlife.py`: tram and metro lines, overhead wires, stops with people waiting, terraces in front of the mapped cafes, and the ways people walk. `src/transit.ts` runs the trams (Helsinki) and the metro (Dubai), `src/people.ts` the walkers, `src/traffic.ts` cars and buses, which pull up at their stops and give way to trams.
@@ -91,6 +93,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
     pnpm check
     node scripts/shot.mjs outDir name=x,y,z,yaw,pitch   # render viewpoints
     CITY=tokyo node scripts/soak.mjs 6                  # full random flights; CITY and WEATHER work for all of these
+    N=2400 node scripts/traffic_test.mjs nyc 8           # the traffic alone: speeds, queues, overlapping cars
     node scripts/flight.mjs 60 2                        # real flight at 60 Hz: missed frames, uploads, CPU
     node scripts/load.mjs 2                             # frame cost with the GPU at full clock; ignore the first row
     node scripts/passes.mjs 2                           # GPU time per pass

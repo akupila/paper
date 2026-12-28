@@ -183,7 +183,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     hvac: { near: ['hvac'], far: ['box'], split: 130, max: 1000, caps: [1500, 14000] }, vent: { near: ['vent'], split: 260, max: 260, caps: [4000, 0] },
     unit: { near: ['unit'], far: ['unitlo'], split: 100, max: 1000, caps: [800, 9000] }, cond: { near: ['cond'], far: ['condlo'], split: 90, max: 900, caps: [500, 4000] }, tower: { near: ['tower'], far: ['towerlo'], split: 150, max: 1400, caps: [200, 1000] },
     blades: { near: ['blades'], split: 190, max: 190, caps: [2000, 0], moving: 'spin' }, blades4: { near: ['blades4'], split: 420, max: 420, caps: [500, 0], moving: 'spin' },
-    lamp: { near: ['lamp'], split: 520, max: 520, caps: [5200, 0] }, signal: { near: ['signal'], split: 380, max: 380, caps: [1400, 0] },
+    lamp: { near: ['lamp'], split: 520, max: 520, caps: [5200, 0] }, signal: { near: [`signal_${chosen}`], split: 420, max: 420, caps: [1400, 0] },
     parked: { near: ['sedan', 'suv'], mid: ['sedanlo', 'suvlo'], far: ['sedanfar', 'suvfar'], split: 45, split2: 190, max: 1000, caps: [250, 9000] },
     chimney: { near: ['chimney'], split: 900, max: 900, caps: [9000, 0] },
     sign: { near: SIGNS.map(i => `sign${i}`), far: SIGNS.map(i => `signfar${i}`), split: 230, max: 1100, caps: [500, 1600] },

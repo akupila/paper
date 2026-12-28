@@ -7,7 +7,7 @@ import { CITY } from './city'
 const { texture, vec3, float } = T
 export const LAYER = { brick: 0, stone: 1, concrete: 2, paving: 3, asphalt: 4, roof: 5, grass: 6, bark: 7 }
 let D: THREE.DataArrayTexture, N: THREE.DataArrayTexture
-export let foliageTex: THREE.Texture, leafTex: THREE.Texture
+export let foliageTex: THREE.Texture, leafTex: THREE.Texture, roomsTex: THREE.Texture
 
 /** A picture as a texture, the first row at the bottom unless told otherwise, like three.js's own loader. */
 export async function picture(b: Blob) { const i = new Image(), u = URL.createObjectURL(b); i.src = u; await i.decode(); URL.revokeObjectURL(u); const t = new THREE.Texture(i); t.needsUpdate = true; return t }
@@ -22,8 +22,8 @@ async function layers(url: string, srgb: boolean) {
 /** Leaves are only fetched for a season that has them. */
 const card = (name: string, needed: boolean) => needed ? download(`tex/${name}.webp`).then(picture) : Promise.resolve(new THREE.DataTexture(new Uint8Array(4), 1, 1) as THREE.Texture)
 export async function loadTextures() {
-  ;[D, N, foliageTex, leafTex] = await Promise.all([layers('tex/detail.avif', true), layers('tex/nr.avif', false), card('foliage', WX.trees !== 'bare'), card('leaf', WX.trees === 'autumn' && CITY.leaves > 0)])
-  for (const t of [foliageTex, leafTex]) { t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter }
+  ;[D, N, foliageTex, leafTex, roomsTex] = await Promise.all([layers('tex/detail.avif', true), layers('tex/nr.avif', false), card('foliage', WX.trees !== 'bare'), card('leaf', WX.trees === 'autumn' && CITY.leaves > 0), download('tex/rooms.avif').then(picture)]); roomsTex.colorSpace = THREE.SRGBColorSpace
+  for (const t of [foliageTex, leafTex, roomsTex]) { t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter }
 }
 /** Albedo multiplier: neutral is 1 */
 export const detail = (uv: any, layer: any) => texture(D, uv).depth(layer).bias(uBias).rgb.mul(4)

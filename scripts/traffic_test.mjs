@@ -1,0 +1,38 @@
+// Runs the traffic of a city without graphics and counts cars that drive through each other: node scripts/traffic_test.mjs [city] [minutes]
+import { readFileSync, existsSync } from 'node:fs'
+import { Roads } from '../src/roads.ts'
+const city = process.argv[2] ?? 'nyc', mins = +(process.argv[3] ?? 10), dir = `data/world/${city}`, cfg = JSON.parse(readFileSync('cities.json', 'utf8'))[city]
+const net = existsSync(`${dir}/net.json`) ? JSON.parse(readFileSync(`${dir}/net.json`, 'utf8')) : JSON.parse(readFileSync(`${dir}/city.json`, 'utf8')).net
+let r = 9; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, K = [[4.9, .93], [4.9, .98], [4.9, .93], [4.9, .98], [12.4, 1.3], [6.9, 1.15], [4.9, .98], [7, 1.18]]
+const R = new Roads(net, cfg.leftHand ? -1 : 1); R.fill(+(process.env.N ?? 2400), l => { const q = rnd(), k = l.bus && q < .1 ? 4 : q < .1 ? 5 : q < .5 ? 0 : 1; return { kind: k, len: K[k][0], hw: K[k][1], v0: (l.w > 13 ? 12.5 : 11) * (.85 + rnd() * .3) } })
+let calls = 0; for (const c of R.cars) if (c.kind < 2 && calls < 9 && R.segs[c.seg].n > 1 && rnd() < .05) { c.call = rnd(); c.kind = 6 + calls % 2; c.len = K[c.kind][0]; c.hw = K[c.kind][1]; calls++ }
+const seen = new Map(), corners = c => { const cs = Math.cos(c.cur[3]), sn = -Math.sin(c.cur[3]); return { x: c.cur[0], z: c.cur[2], cs, sn, l: c.len / 2 - .15, w: c.hw - .12 } }
+const hit = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z; for (const [ux, uz] of [[a.cs, a.sn], [-a.sn, a.cs], [b.cs, b.sn], [-b.sn, b.cs]]) { const e = q => q.l * Math.abs(q.cs * ux + q.sn * uz) + q.w * Math.abs(-q.sn * ux + q.cs * uz); if (Math.abs(dx * ux + dz * uz) > e(a) + e(b)) return false } return true }
+const where = c => { const S = R.segs[c.seg]; return S.move ? `J${S.j}${R.junc[S.j].green ? 'L' : ''}/t${S.t}` : `lane w${S.w} n${S.n}` }
+let ms = 0, steps = 0, speed = [], pair = 0, frames = 0, sir = []; const kinds = {}, spots = {}
+for (let t = 0; t < mins * 60; t += 1 / 30) {
+  const a = performance.now(); R.step(1 / 30); ms += performance.now() - a; steps++
+  if (steps % 15 === 0) {
+    frames++; const g = new Map(); let v = 0, n = 0, still = 0; for (const c of R.cars) { if (c.out) continue; n++; v += c.v; if (c.v < .1) still++; if (c.call !== undefined) sir.push(c.v); const q = corners(c), kx = Math.floor(q.x / 14), kz = Math.floor(q.z / 14); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [d, o] of g.get((kx + i) * 1000 + kz + j) ?? []) if (hit(q, d)) { pair++; const key = where(c).startsWith('J') || where(o).startsWith('J') ? [where(c), where(o)].map(s => s.replace(/J\d+/, 'J')).sort().join(' x ') : 'lane x lane'; kinds[key] = (kinds[key] ?? 0) + 1; const s = `${Math.round(q.x / 10) * 10},${Math.round(q.z / 10) * 10}`; spots[s] = (spots[s] ?? 0) + 1 } const k = kx * 1000 + kz; g.get(k)?.push([q, c]) ?? g.set(k, [[q, c]]) }
+    speed.push([v / n, still / n, n])
+  }
+}
+const stuck = R.cars.filter(c => !c.out && c.wait > 60).length, at = i => speed[Math.floor(i * (speed.length - 1))].map(v => v.toFixed(2)).join('/')
+console.log(`${city}: ${R.cars.length} cars, ${(ms / steps).toFixed(2)} ms a step; speed/standing/count at start ${at(0.02)} middle ${at(.5)} end ${at(1)}; stuck ${stuck}; sirens ${(sir.reduce((a, b) => a + b, 0) / sir.length).toFixed(1)} m/s; overlapping pairs per look ${(pair / frames).toFixed(2)}`)
+console.log(Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, v]) => `${k}: ${(v / frames).toFixed(2)}`).join('\n')); console.log(Object.entries(spots).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} (${v})`).join('  '))
+
+if (process.argv[4]) {      // what do those at the front of a queue wait for?
+  const why = {}; for (let i = 0; i < R.L; i++) { const c = R.segs[i].cars[0]; if (!c || c.v > .2 || c.next < 0) continue; const M = R.segs[c.next], J = R.junc[M.j], B = R.segs[M.to], last = B.cars.at(-1); let w = c.going ? 'going' : J.green && R.light(M.j, M.ph) !== 1 ? 'red' : M.hot.some(h => R.segs[h].used > 0) ? (M.hot.some(h => R.segs[h].used > 0 && R.segs[h].cars.length) ? 'crossed' : 'crossed by nobody on it') : last && last.s - last.len / 2 - B.claim < c.len + 2.5 ? 'no room' : !last && B.claim > 0 ? 'claim, empty lane' : 'yield/other'; if (c.wait > 60) w += ' LONG'; why[w] = (why[w] ?? 0) + 1 } console.log(why)
+  let bad = 0; for (let i = R.L; i < R.segs.length; i++) { const u = R.cars.filter(c => !c.out && ((c.seg === i) || (c.going && c.next === i) || (!R.segs[c.seg].move && c.from === i))).length; if (u !== R.segs[i].used) bad++ } console.log('leaks', bad)
+}
+if (process.argv[5]) {      // follow each long wait to whatever is at the root of it
+  const name = c => `#${R.cars.indexOf(c)}[${R.segs[c.seg].move ? 'M' : 'L'}${c.seg} s${c.s.toFixed(0)}/${R.segs[c.seg].len.toFixed(0)} len${c.len} v${c.v.toFixed(1)}${c.going ? ' going' : ''}${c.pull > R.time ? ' pulled' : ''}${c.call !== undefined ? ' CALL' : ''}]`
+  const block = c => { const S = R.segs[c.seg], k = S.cars.indexOf(c); if (k > 0) return [S.cars[k - 1], 'behind']; if (S.move) { const b = R.segs[S.to].cars.at(-1); return b ? [b, 'behind>'] : [null, 'move free?'] } if (c.next < 0) return [null, 'exit']; const M = R.segs[c.next], J = R.junc[M.j]; if (c.going) { const q = M.cars.at(-1) ?? R.segs[M.to].cars.at(-1); return q ? [q, 'going behind'] : [null, 'going, free?'] } if (J.green && R.light(M.j, M.ph) !== 1) return [null, 'red']; for (const h of M.hot) if (R.segs[h].used > 0) return [R.cars.find(q => !q.out && (q.seg === h || q.going && q.next === h || !R.segs[q.seg].move && q.from === h)), 'crossed by']; const l = R.segs[M.to].cars.at(-1); if (l && l.s - l.len / 2 - R.segs[M.to].claim < c.len + 2.5) return [l, 'no room behind']; if (R.segs[M.to].claim > 0) return [R.cars.find(q => !q.out && (q.going && R.segs[q.next].to === M.to || R.segs[q.seg].move && R.segs[q.seg].to === M.to)), 'claimed by']; return [null, 'yield'] }
+  const roots = {}; for (const c of R.cars) if (!c.out && c.wait > 60) { const seen = []; let q = c, txt = name(c), why = ''; while (q && !seen.includes(q) && seen.length < 40) { seen.push(q); [q, why] = block(q); txt += ` ${why} ${q ? name(q) : ''}` } const cyc = q ? seen.slice(seen.indexOf(q)).map(name) : [why + ' ' + name(seen.at(-1))]; const key = cyc.slice().sort()[0]; roots[key] ??= { n: 0, cyc, kind: q ? 'ring of ' + cyc.length : why }; roots[key].n++ }
+  for (const v of Object.values(roots).sort((a, b) => b.n - a.n).slice(0, 9)) console.log(v.n, v.kind, v.cyc.slice(0, 7).join(' <- '))
+}
+if (process.argv[5]) {      // which junctions hold most cars up, and how many each lets through
+  const q = {}, F = {}; for (const c of R.cars) if (!c.out && c.v < .5) { const S = R.segs[c.seg], j = S.j; (q[j] ??= [0])[0]++ }
+  const through = {}; const was = new Map(R.cars.map(c => [c, c.seg])); for (let t = 0; t < 180; t += 1 / 30) { R.step(1 / 30); for (const c of R.cars) { if (c.seg !== was.get(c)) { const S = R.segs[c.seg]; if (S.move && !c.out) through[S.j] = (through[S.j] ?? 0) + 1; was.set(c, c.seg) } } }
+  for (const [j, [n]] of Object.entries(q).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14)) { const J = R.junc[j], ins = new Set(), ms = R.segs.filter(s => s.move && s.j === +j); let lanes = R.segs.slice(0, R.L).filter(s => s.j === +j); console.log(`J${j} at ${J.x},${J.z} queue ${n} through/3min ${through[j] ?? 0} ${J.green ? 'phases ' + J.green.map(g => (g[1] - g[0]).toFixed(0)).join('/') : 'no lights'} in ${lanes.map(l => l.len.toFixed(0) + '(' + l.cars.length + ')').join(' ')} ways ${ms.length} out ${[...new Set(ms.map(m => m.to))].map(i => R.segs[i].len.toFixed(0) + '(' + R.segs[i].cars.length + ')').join(' ')}`) }
+}

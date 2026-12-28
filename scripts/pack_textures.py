@@ -49,3 +49,9 @@ S = Image.new('RGBA', (1024, 256))
 for i in range(4):
     l = leaves[i*3+1]; s = 240/l.height; l = l.resize((int(l.width*s), 240), Image.LANCZOS); S.paste(l, (i*256+128-l.width//2, 8))
 b = bleed(S); Image.fromarray(np.dstack([b[..., 0], b[..., 3], b[..., 3]*0])).save('public/tex/leaf.webp', lossless=True, quality=100, method=6)
+
+# rooms behind the shop windows (scripts/rooms.py), brought closer to each other in brightness: four pictures wide, two of each kind
+rooms = np.zeros((2112, 2560, 3), np.float32)
+for i in range(12):
+    for v in range(2): k = i*2+v; a = lin(np.asarray(Image.open(f'data/rooms/{i:02d}{v}.png').convert('RGB'), np.float32)/255); a = a*(.17/a.mean())**.8; rooms[k//4*352:k//4*352+352, k % 4*640:k % 4*640+640] = np.clip(srgb(np.minimum(a, 1)), 0, 1)
+Image.fromarray((rooms*255).astype(np.uint8)).save('public/tex/rooms.avif', quality=64, speed=3)

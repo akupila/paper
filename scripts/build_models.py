@@ -51,13 +51,6 @@ POLE = mat((.10, .105, .10), .5, METAL); o = Obj()      # cobra-head lamp: +x re
 o.cyl((0, 0, 0), (0, 0, .9), .13, .1, POLE, 8); o.cyl((0, 0, .9), (0, 0, 8.4), .085, .055, POLE, 8); pr = (0, 0, 8.4)
 for i in range(1, 6): t = i/5; q = (2.2*t, 0, 8.4+.75*math.sin(t*1.4)); o.cyl(pr, q, .035, .035, POLE, 6); pr = q
 o.box((2.5, 0, 9.12), (.72, .28, .13), POLE, None, .04); o.box((2.55, 0, 9.045), (.45, .2, .03), mat((1, .78, .5), .5, SIGN)); done('lamp', o)
-YEL = mat((.62, .40, .03), .5); o = Obj(); o.cyl((0, 0, 0), (0, 0, 5.2), .09, .06, POLE, 8); o.cyl((0, 0, 5.0), (4.2, 0, 5.5), .05, .035, POLE, 6)
-for p in ((4.0, 0, 5.05), (.22, 0, 3.4)):
-    o.box(p, (.3, .3, .95), YEL, None, .02)
-    for k, c in enumerate(((1, .06, .03), (.18, .12, .02), (.02, .10, .06))):
-        for sy in (-1, 1): o.cyl((p[0], sy*.15, p[2]+.3-k*.3), (p[0], sy*.17, p[2]+.3-k*.3), .1, .1, mat(c, .4, TAIL if k == 0 else MATTE), 10); o.cyl((p[0], sy*.15, p[2]+.3-k*.3), (p[0], sy*.33, p[2]+.31-k*.3), .125, .125, YEL, 10, caps=False)
-o.box((2.0, 0, 5.02), (1.2, .03, .28), mat((.015, .16, .07), .5)); done('signal', o)
-
 # ------------------------------------------------------------------ Empire State Building mast (base at 320 m deck, origin at its floor)
 LS = mat((.50, .45, .375), .7); AL = mat((.42, .43, .44), .35, METAL); DK = mat((.05, .05, .055), .4, METAL); WG = mat((.05, .05, .055), .08, GLASS); o = Obj()
 for i in range(44):       # 86th floor observation deck fence

@@ -15,6 +15,7 @@ import { bakeGI } from './gi'
 import { makePost } from './post'
 import { makeMirror, REACH } from './mirror'
 import { makeLamps } from './lamps'
+import { makeShops } from './shops'
 import { makeShow } from './show'
 import { Wash } from './wash'
 import { makeHelicopter } from './helicopter'
@@ -38,7 +39,7 @@ export async function boot() {
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
   const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
   progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
-  const baking = Q.has('bakewind'), [city, , models, base] = await Promise.all([loadCity(), loadTextures(), loadModels(), baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind)]); progress.seen = null; mark('load')
+  const baking = Q.has('bakewind'), [city, , models, base] = await Promise.all([loadCity(), loadTextures(), loadModels(), baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind), baking ? null : makeShops(scene)]); progress.seen = null; mark('load')
   if (baking) {
     const w = await bakeCityWind(renderer, f => msg(`Solving wind ${Math.round(f * 100)}%`)), u8 = new Uint8Array(w.buffer); let s = ''; for (let i = 0; i < u8.length; i += 32766) s += btoa(String.fromCharCode(...u8.subarray(i, i + 32766)))
     const g = THREE.DataUtils.fromHalfFloat, stat = [1, 4, 10, 22, 30].map(y => { let m = 0, up = 0, mx = 0, n = 0; for (let z = 40; z < 216; z++) for (let x = 40; x < 216; x++) { const o = ((z * BASE[1] + y) * BASE[0] + x) * 4, a = g(w[o]), b = g(w[o + 1]), c = g(w[o + 2]); m += Math.hypot(a, c); up = Math.max(up, b); mx = Math.max(mx, Math.hypot(a, b, c)); n++ } return `h=${y * 14 + 7}: mean ${(m / n).toFixed(2)} max ${mx.toFixed(2)} updraft ${up.toFixed(2)}` })
