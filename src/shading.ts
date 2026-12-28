@@ -14,7 +14,7 @@ export const ggx = (n: any, v: any, l: any, rough: any, f0: any) => {
   const g = float(1).div(nl.mul(float(1).sub(k)).add(k)).div(nv.mul(float(1).sub(k)).add(k)).mul(0.25)
   return schlick(f0, clamp(dot(v, h), 0, 1)).mul(d.mul(g).min(400))
 }
-type Surf = { p?: any, n: any, ng?: any, albedo: any, rough?: any, f0?: any, ao?: any, trans?: any, sun?: any, emissive?: any, matte?: boolean, spec?: any }
+type Surf = { p?: any, n: any, ng?: any, albedo: any, rough?: any, f0?: any, ao?: any, trans?: any, sun?: any, emissive?: any, matte?: boolean, spec?: any, gi?: any }
 /** The light of Aleksanterinkatu and Senate Square at Christmas, from the lamps of scripts/christmas.py: a line above the street, that its houses keep in, the spruce and the ring of the market. */
 const STREET = [[-204, 459.8], [262, 437]], along = Math.hypot(466, 22.8), DX = 466 / along, DZ = -22.8 / along
 const festive = (p: any, n: any) => {
@@ -27,7 +27,7 @@ const festive = (p: any, n: any) => {
 export function shade(s: Surf) {
   const p = s.p ?? positionWorld, n = s.n, ng = s.ng ?? n, v = viewDir().toVar(), rough = float(s.rough ?? 0.85), f0 = s.f0 ?? vec3(0.04), ao = float(s.ao ?? 1)
   const nl = dot(n, sunDir).toVar(), sh = (s.sun ?? sunAt(p, ng)).toVar()
-  const gi = giSample(p.add(ng.mul(6)))
+  const gi = s.gi ?? giSample(p.add(ng.mul(6)))
   const diff = sunColor.mul(max(nl, 0)).mul(sh).div(3.14159).add(giEval(gi, n, 0.667).mul(ao)).toVar()
   if (DEEP) diff.addAssign(festive(p, n))
   if (EVENT || LAKE) diff.addAssign(eventLight(p, n))

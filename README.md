@@ -100,6 +100,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
     node scripts/flight.mjs 60 2                        # real flight at 60 Hz: missed frames, uploads, CPU
     node scripts/load.mjs 2                             # frame cost with the GPU at full clock; ignore the first row
     node scripts/passes.mjs 2                           # GPU time per pass
+    node scripts/cost.mjs paris dusk 2 "-300,170,300,60,-12,60"   # what each group of meshes costs on the GPU, repeatable to 0.05 ms
     node scripts/perf.mjs 2                             # cost per feature
     node scripts/still.mjs out.png x,y,z,yaw,pitch,fov  # repeatable picture in motion, for judging sharpness
 

@@ -112,8 +112,8 @@ export function buildingMaterial(far = false) {
         const band = cover(W.y.sub(3.95), float(0.42), f.y), h = hash22(vec2(floor(sx), seed)), hue = select(h.x.lessThan(0.3), vec3(0.06, 0.09, 0.07), select(h.x.lessThan(0.5), vec3(0.25, 0.03, 0.03), select(h.x.lessThan(0.7), vec3(0.03, 0.05, 0.12), vec3(0.05))))
         wallCol.assign(mix(wallCol.mul(0.8), hue, band.mul(step(0.25, h.y))))
       })
-      const sunGeo = sunAt(P, n).toVar()
-      const wallLit = shade({ n: bump, ng: n, albedo: wallCol, rough: select(G, 0.35, nr.z.mul(0.3).add(0.6)), sun: sunGeo, ao: float(1).sub(pier.mul(0.25)) }).toVar()
+      const sunGeo = sunAt(P, n).toVar(), gi = giSample(P.add(n.mul(6)))      // shared by the wall and what is behind the glass
+      const wallLit = shade({ n: bump, ng: n, albedo: wallCol, rough: select(G, 0.35, nr.z.mul(0.3).add(0.6)), sun: sunGeo, gi, ao: float(1).sub(pier.mul(0.25)) }).toVar()
       col.assign(wallLit)
 
       // ---- the opening itself
@@ -128,14 +128,15 @@ export function buildingMaterial(far = false) {
         const fr = select(G, 0.03, select(shop, 0.07, 0.055)), sash = select(G.or(M).or(shop), 0, cover(q.y, float(0.035), f.y)), mid = select(M.or(E.not().and(s2.greaterThan(0.6)).and(G.not())), cover(q.x, float(0.03), f.x), 0)
         const pane = cover(q.x, hw.x.sub(fr), f.x).mul(cover(q.y, hw.y.sub(fr), f.y)).mul(float(1).sub(sash)).mul(float(1).sub(mid)).toVar()
         const frameCol = select(E, vec3(0.16, 0.05, 0.035), select(s2.lessThan(0.45), vec3(0.035), select(s2.lessThan(0.7), vec3(0.42, 0.40, 0.36), vec3(0.11, 0.085, 0.06))))
-        const gi = giSample(P.add(n.mul(6))), amb = giEval(gi, n, 0.667).toVar()
+        const amb = giEval(gi, n, 0.667).toVar()
         const diffuse = sunColor.mul(sunIn).mul(dot(sunDir, n).max(0)).div(3.14159).add(amb.mul(0.8))
         const reveal = mix(wallCol, frameCol, inside)
         // glass: every pane sits at a slightly different angle, so reflections break up like the real thing
         const wob = h.sub(0.5).mul(select(G, 0.010, 0.022)).mul(smoothstep(0.9, 0.2, px).mul(0.8).add(0.2)).add(vec2(vnoise(q.mul(1.3).add(h.mul(50))), vnoise(q.mul(1.3).add(h2.mul(50)))).sub(0.5).mul(select(G, 0.004, 0.014)).mul(nearW))
         const gn = normalize(n.add(Tn.mul(wob.x)).add(up.mul(wob.y))).toVar(), R = V.negate().reflect(gn).toVar(), nv = clamp(dot(gn, V), 0.02, 1)
         const f0 = select(G, mix(vec3(0.24), base.mul(2.6).add(0.10), 0.6), vec3(0.075)), F = f0.add(float(1).sub(f0).mul(pow(float(1).sub(nv), 5))).toVar()
-        const refl = reflectCity(P.add(n.mul(1.5)), R, ign(), float(far ? 0 : 0.5)).toVar()
+        // a window a few pixels wide shows the sky; only larger panes, and glass towers, are worth the search for what stands opposite
+        const refl = reflectCity(P.add(n.mul(1.5)), R, ign(), far ? float(0) : select(px.lessThan(0.3).or(G.and(dist.lessThan(1400))), 0.5, 0)).toVar()
         const glint = sunColor.mul(sunIn).mul(ggx(gn, V, sunDir, float(0.09), f0)).mul(dot(gn, sunDir).max(0)).min(vec3(60, 38, 18))
         // rooms behind the glass, by interior mapping
         const room = vec3(0.02).toVar(), office = hash12(vec2(cell.y.mul(1.31), seed.add(3))), lit = step(select(shop, 0.14, select(G, mix(WX.office[0], WX.office[1], office.mul(office)), WX.home)), select(shop, h.x, select(G, awake(h, 3100), awake(h, 1500)))), tv = step(0.90, h2.x).mul(select(G.or(shop), 0, 1))
@@ -166,10 +167,10 @@ export function buildingMaterial(far = false) {
       })
       // Window light in the mist: walk back along the line of sight through the few metres of air in front of the wall and gather what each lit window throws into it.
       if (!far) If(dist.lessThan(420), () => {
-        const vz = max(dot(V, n), 0.035).toVar(), vt = vec2(dot(V, Tn), V.y).div(vz).toVar(), REACH = 5.5, N = 7, sEnd = min(float(REACH), dist.mul(vz).mul(0.9)).toVar(), j = ign().toVar(), glow = vec3(0).toVar()
+        const vz = max(dot(V, n), 0.035).toVar(), vt = vec2(dot(V, Tn), V.y).div(vz).toVar(), REACH = 5.5, N = select(dist.lessThan(90), int(7), int(4)).toVar(), Nf = float(N).toVar(), sEnd = min(float(REACH), dist.mul(vz).mul(0.9)).toVar(), j = ign().toVar(), glow = vec3(0).toVar()
         const low = P.y.lessThan(7.5).and(minH.lessThan(1)).toVar()
-        T.Loop({ start: int(0), end: int(N), type: 'int', condition: '<' }, ({ i }: any) => {
-          const f = float(i).add(j).div(N), s = f.mul(f).mul(sEnd).toVar(), ds = f.mul(2 / N).mul(sEnd), w = W.xy.add(vt.mul(s)).add(vec2(0, s.mul(0.28))).toVar()      // beams sink a little: rooms are lit from the ceiling
+        T.Loop({ start: int(0), end: N, type: 'int', condition: '<' }, ({ i }: any) => {
+          const f = float(i).add(j).div(Nf), s = f.mul(f).mul(sEnd).toVar(), ds = f.mul(2).div(Nf).mul(sEnd), w = W.xy.add(vt.mul(s)).add(vec2(0, s.mul(0.28))).toVar()      // beams sink a little: rooms are lit from the ceiling
           const sh = w.y.lessThan(4.9).and(low).toVar(), gx = w.x.div(select(sh, sb, bw)), gy = w.y.sub(y0).div(fh), c = vec2(floor(gx).add(select(sh, 400, 0)), select(sh, -3, floor(gy))).toVar()
           const size = vec2(select(sh, sb, bw), select(sh, 4.9, fh)).toVar(), q = vec2(fract(gx).sub(0.5).mul(size.x), select(sh, w.y.sub(1.95), fract(gy).sub(0.5).mul(fh))), half = select(sh, vec2(sb.mul(0.5).sub(0.28), 1.45), min(vec2(select(G, bw.mul(0.5), hw.x), select(G, fh.mul(0.5), hw.y)), size.mul(0.5)))
           const hh = hash22(c.add(seed)).toVar(), of = hash12(vec2(c.y.mul(1.31), seed.add(3))), on = step(select(sh, 0.14, select(G, mix(WX.office[0], WX.office[1], of.mul(of)), WX.home)), select(sh, hh.x, select(G, awake(hh, 3100), awake(hh, 1500)))).mul(select(sh, 1.6, select(G, 0.2, hh.y.mul(hh.y).mul(1.3).add(0.3))))
