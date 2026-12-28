@@ -25,6 +25,7 @@ import { glow, makeFixed } from './glow'
 import { CITY, WORLD } from './city'
 import { DECK, WX } from './weather'
 import { leave } from './menu'
+import { shed } from './unload'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
@@ -50,7 +51,7 @@ export async function boot() {
   msg('Growing clouds'); await bakeSky(renderer, () => {}); mark('sky')
   const cullOuter = buildWorld(scene, city); scene.add(makeSkyMesh())
   const props = makeProps(scene, city, models), traffic = makeTraffic(scene, city, models)
-  msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); mark('shadow')
+  msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
   await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
   msg('Letting the wind in'); await step()
   const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), airliners = makeAirliners(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
@@ -138,6 +139,7 @@ export async function boot() {
   /** The mark in the middle is the plane, always pointing up; the dial turns around it so that N lies where north is (-z in the city), seen from its direction of flight. */
   const dial = $('dial'); let heading = 1e9
   const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
+  const tidy = shed(renderer, Object.values(city.chunks).flat())
   const pace = new Pace(), tick = (now: number) => { const n = pace.due(now); if (n) frame(now, n) }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
@@ -146,7 +148,7 @@ export async function boot() {
     const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame')
+    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
   reset(); msg('Folding the plane'); await step(); frame(performance.now()); await (renderer.backend as any).device.queue.onSubmittedWorkDone()

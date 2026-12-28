@@ -3,7 +3,7 @@ import { T } from './tsl'
 import { uTime, MAP } from './env'
 import { vnoise } from './noise'
 import { motes } from './particles'
-import { cpuHeight, HRES } from './gi'
+import { cpuHeight, dropHeight, HRES } from './gi'
 import { WX, LAMP, LANDMARKS, TERRACES, DEEP } from './weather'
 import { landmarkLights } from './props'
 import type { City } from './world'
@@ -16,8 +16,8 @@ export function makeLamps(city: City) {
   if (WX.lamps) for (let i = 0; i < src.length / 7; i++) { const o = i * 7; A.push(src[o], src[o + 1], src[o + 2], src[o + 3]); B.push(src[o + 4], src[o + 5], 0, h(i)) }
   // beacons: the highest point of every roof above 150 m, one per 70 m
   const tops: [number, number, number][] = [], S = 24, px = MAP / HRES
-  for (let j = 0; j + S <= HRES; j += S) for (let i = 0; i + S <= HRES; i += S) { let m = 0, a = 0, b = 0; for (let y = j; y < j + S; y += 2) for (let x = i; x < i + S; x += 2) { const v = cpuHeight[y * HRES + x]; if (v > m) { m = v; a = x; b = y } } if (m > 150) tops.push([(a + 0.5) * px - MAP / 2, m, (b + 0.5) * px - MAP / 2]) }
-  tops.sort((a, b) => b[1] - a[1]); const kept: typeof tops = []
+  for (let j = 0; j + S <= HRES; j += S) for (let i = 0; i + S <= HRES; i += S) { let m = 0, a = 0, b = 0; for (let y = j; y < j + S; y += 2) for (let x = i; x < i + S; x += 2) { const v = cpuHeight(y * HRES + x); if (v > m) { m = v; a = x; b = y } } if (m > 150) tops.push([(a + 0.5) * px - MAP / 2, m, (b + 0.5) * px - MAP / 2]) }
+  dropHeight(); tops.sort((a, b) => b[1] - a[1]); const kept: typeof tops = []
   for (const t of tops) if (Math.hypot(t[0], t[2]) > 45 && !kept.some(k => Math.hypot(k[0] - t[0], k[2] - t[2]) < 70)) kept.push(t)
   kept.forEach((t, i) => { A.push(t[0], t[1] + 1.2, t[2], 0); B.push(1, 1, 1, h(i + 5000)) })
 
