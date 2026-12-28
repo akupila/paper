@@ -91,6 +91,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - Patterns are filtered with `foot()` instead of `fwidth()`, and textures use `uBias`: both account for the upscaler, which resolves more than one frame's pixels.
 - Anything that moves needs `positionPrevious`, or the upscaler smears it.
 - Models with many instances need a version for the distance (`thin()` in `src/props.ts` makes one for trees).
+- Let go of what is no longer needed (`src/unload.ts`): `once(texture)` drops a picture's pixels after they reach the GPU, `shed()` does the same for geometry. Anything that still reads an array on the CPU, like the collider, keeps its own attribute.
 
 ## Checks
 
@@ -102,6 +103,7 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
     node scripts/load.mjs 2                             # frame cost with the GPU at full clock; ignore the first row
     node scripts/passes.mjs 2                           # GPU time per pass
     node scripts/cost.mjs paris dusk 2 "-300,170,300,60,-12,60"   # what each group of meshes costs on the GPU, repeatable to 0.05 ms
+    node scripts/memory.mjs paris:dusk                  # what is held on the GPU and in JavaScript
     node scripts/perf.mjs 2                             # cost per feature
     node scripts/still.mjs out.png x,y,z,yaw,pitch,fov  # repeatable picture in motion, for judging sharpness
 
