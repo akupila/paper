@@ -30,6 +30,7 @@ import { shed } from './unload'
 import { makeStick } from './stick'
 import { stage as reached } from './attempt'
 import { guard, watch, note, Turns } from './report'
+import { makeScreen, SHOW } from './screen'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
@@ -152,10 +153,10 @@ export async function boot() {
   const dial = $('dial'); let heading = 1e9
   const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
   const tidy = shed(renderer, Object.values(city.chunks).flat())
-  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null; let told = 0, toldAt = 0
+  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null, display = PHONE ? makeScreen(renderer.domElement) : null; let told = 0, toldAt = 0
   const tick = (now: number) => {
-    const r = pace.due(now, turns?.ready); if (!r) return; frame(now, r); if (!turns) return; turns.sent()
-    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); if (Q.has('report')) $('status').textContent = s } told = n; toldAt = now }
+    const r = pace.due(now, turns?.ready); if (!r) return; frame(now, r); if (!turns) return; display!.frame(); turns.sent()
+    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); display!.second(s) } told = n; toldAt = now }
   }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
@@ -174,7 +175,7 @@ export async function boot() {
     for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Folding the plane ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
   }
   frame(performance.now()); await done(); tidy()
-  await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, ${log.join(', ')}`).start()
+  await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, show ${SHOW}, ${log.join(', ')}`).start()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
   Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
