@@ -1,7 +1,7 @@
-// Time spent in every GPU pass of a frame, from timestamp queries: node scripts/passes.mjs [level] (dev server must be running)
+// Time spent in every GPU pass of a frame, from timestamp queries: node scripts/passes.mjs [level] (dev server must be running; PHONE=1 for the phone version, VIEW=x,y,z,yaw,pitch for another place)
 import puppeteer from 'puppeteer-core'
 const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 400000, args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
-const p = await b.newPage(); await p.setViewport({ width: 1512, height: 982, deviceScaleFactor: 2 }); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log(m.text().slice(0, 400)))
+const p = await b.newPage(); await p.setViewport(process.env.PHONE ? { width: 402, height: 690, deviceScaleFactor: 2 } : { width: 1512, height: 982, deviceScaleFactor: 2 }); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log(m.text().slice(0, 400)))
 await p.evaluateOnNewDocument(() => {
   const T = window.__gpu = { on: false, names: [], qs: null, tex: new WeakMap() }, cv = GPUTexture.prototype.createView; GPUTexture.prototype.createView = function (d) { const v = cv.call(this, d); T.tex.set(v, `${this.width}x${this.height} ${this.format}`); return v }
   for (const k of ['beginRenderPass', 'beginComputePass']) { const f = GPUCommandEncoder.prototype[k]; GPUCommandEncoder.prototype[k] = function (d = {}) {
@@ -9,8 +9,8 @@ await p.evaluateOnNewDocument(() => {
     if (k === 'beginRenderPass') { const c = [...(d.colorAttachments ?? [])].filter(Boolean); n = (c.length ? c.map(a => T.tex.get(a.view) ?? '?').join(' + ') : 'depth only ' + (T.tex.get(d.depthStencilAttachment?.view) ?? '')) }
     T.names.push(n); return f.call(this, { ...d, timestampWrites: { querySet: T.qs, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } }) } }
 })
-await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?city=${process.env.CITY ?? 'nyc'}&weather=${process.env.WEATHER ?? "rain"}&level=${process.argv[2] ?? 1}`); await p.waitForFunction(() => window.__dbg?.frames() > 20, { timeout: 150000 })
-for (const [name, view] of [['altitude', '-60,290,-40,290,-12'], ['street', '-65,3,-85,299,4']]) {
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?city=${process.env.CITY ?? 'nyc'}&weather=${process.env.WEATHER ?? "rain"}&level=${process.argv[2] ?? 1}${process.env.PHONE ? '&phone=1&show=0' : ''}`); await p.waitForFunction(() => window.__dbg?.frames() > 20, { timeout: 150000 })
+for (const [name, view] of process.env.VIEW ? [['view', process.env.VIEW]] : [['altitude', '-60,290,-40,290,-12'], ['street', '-65,3,-85,299,4']]) {
   const r = await p.evaluate(async view => {
     const d = window.__dbg, T = window.__gpu, dev = d.renderer.backend.device; if (!dev.features.has('timestamp-query')) return { err: 'no timestamp-query' }
     d.look(view); d.renderer.setAnimationLoop(null); T.qs ??= dev.createQuerySet({ type: 'timestamp', count: 2000 }); const rb = dev.createBuffer({ size: 16000, usage: 0x200 | 4 }), mb = dev.createBuffer({ size: 16000, usage: 9 }), sum = new Map(); let cpu = 0, wall = 0

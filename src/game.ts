@@ -25,12 +25,18 @@ import { glow, makeFixed } from './glow'
 import { CITY, WORLD } from './city'
 import { DECK, WX } from './weather'
 import { leave } from './menu'
+import { PHONE } from './touch'
 import { shed } from './unload'
+import { makeStick } from './stick'
+import { makeTilt } from './tilt'
+import { stage as reached } from './attempt'
+import { guard, watch, note, Turns } from './report'
+import { makeScreen, SHOW } from './screen'
 import { Pack, progress } from './pack'
 import { uFrame, uTime, uBefore, uCam, uCamVel, uMirror } from './env'
 
 const Q = new URLSearchParams(location.search), $ = (id: string) => document.getElementById(id)!
-const msg = (t: string) => { $('msg').textContent = t }
+const msg = (t: string) => { $('msg').textContent = t; reached(t) }
 const V3 = THREE.Vector3
 const step = () => new Promise(r => setTimeout(r))
 
@@ -38,7 +44,7 @@ export async function boot() {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); if (!adapter) { msg('No WebGPU adapter was found.'); return }
   const L = adapter.limits
   const renderer = new THREE.WebGPURenderer({ antialias: false, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: { maxTextureDimension2D: L.maxTextureDimension2D, maxBufferSize: L.maxBufferSize, maxStorageBufferBindingSize: L.maxStorageBufferBindingSize, maxSampledTexturesPerShaderStage: L.maxSampledTexturesPerShaderStage, maxStorageBuffersPerShaderStage: L.maxStorageBuffersPerShaderStage } } as any)
-  await renderer.init(); document.body.prepend(renderer.domElement)
+  await renderer.init(); document.body.prepend(renderer.domElement); if (PHONE) guard((renderer.backend as any).device)
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
   const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
   progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
@@ -51,13 +57,13 @@ export async function boot() {
   msg('Growing clouds'); await bakeSky(renderer, () => {}); mark('sky')
   const cullOuter = buildWorld(scene, city); scene.add(makeSkyMesh())
   const props = makeProps(scene, city, models), traffic = makeTraffic(scene, city, models)
-  msg('Casting shadows'); await step(); fitCity(); cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
+  msg('Casting shadows'); await step(); fitCity(); if (PHONE) await cityMap.renderInParts(renderer); else cityMap.render(renderer); (renderer.backend as any).destroyTexture(cityMap.rt.texture); mark('shadow')      // only its depth is ever read
   await bakeGI(renderer, f => msg(`Bouncing light ${Math.round(f * 100)}%`)); mark('light')
   msg('Letting the wind in'); await step()
   const wind = new LiveWind(renderer, base!), particles = makeParticles(scene, renderer); makeSteam(scene, city); makeBirds(scene); makeLamps(city); const show = makeShow(scene, city, models), chopper = makeHelicopter(scene, models), airliners = makeAirliners(scene, models), fixed = makeFixed(city, landmarkLights), wash = new Wash(city)
   const plane = makePlane(), stage = new THREE.Scene(); stage.add(plane.mesh); const collider = new Collider([...city.chunks.buildings, ...landmarkGeo(models)]), fl = Object.assign(new Flight(collider), { wash }), street = new Collider([...city.chunks.ground, ...city.chunks.farGround]); mark('wind+collision')
   const post = makePost(renderer, scene, stage, camera, 0.56, chopper?.rotor), gov = new Governor(post, Q.has('level') ? +Q.get('level')! : undefined), timer = new THREE.GPUTimer(renderer)
-  const resize = () => { renderer.setPixelRatio(+(Q.get('dpr') ?? Math.min(devicePixelRatio, 2, Math.sqrt(6.4e6 / (innerWidth * innerHeight))))); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix() }
+  const resize = () => { renderer.setPixelRatio(+(Q.get('dpr') ?? Math.min(devicePixelRatio, 2, Math.sqrt((PHONE ? 2.4e6 : 6.4e6) / (innerWidth * innerHeight))))); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.zoom = PHONE ? Math.min(1, 0.36 + 0.64 * camera.aspect) : 1; camera.updateProjectionMatrix() }      // upright, a phone needs a wider lens
   resize(); addEventListener('resize', resize)
 
   // ---------------------------------------------------------------- game state
@@ -69,16 +75,23 @@ export async function boot() {
   let lens = true; const input = { x: 0, y: 0 }, camPos = new V3(), camDir = new V3(0, 0, -1), look = new V3(), tmp = new V3(), tmp2 = new V3(), flat = new V3(), auto = Q.has('auto')
   const reset = () => { fl.launch(START, HEAD, 0.001); fl.v.set(0, 0, 0); state = 'title'; camDir.set(Math.sin(HEAD), -0.08, -Math.cos(HEAD)); uCrumple.value = 0; wind.first = true }
   const release = () => { fl.launch(RELEASE, HEAD, 14.5 * PACE); fl.w.x = -0.15; state = 'fly'; dist = 0; follow = 0; camDir.copy(OUT); boom = 1.3 }
-  const launch = () => { state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
+  const launch = () => { reached('In flight'); state = 'throw'; throwT = 0; $('ui').classList.add('hidden') }
   const card = (title: string, m: string) => { $('title').textContent = title; $('title').className = /\d/.test(title) ? 'time' : ''; $('msg').textContent = m; $('ui').classList.remove('hidden') }
-  const title = () => { reset(); card('PAPER', 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
+  const stick = PHONE ? makeStick(renderer.domElement) : null, tilt = PHONE ? makeTilt(note) : null
+  const title = () => { reset(); card('PAPER', PHONE ? 'Drag anywhere to steer, down to climb.' + (tilt!.on ? ' Turn the phone to look around.' : '') : 'Space to fly. Arrow keys to steer, with Shift to look around. F for fullscreen. Esc for another city or weather.') }
   addEventListener('keydown', e => {
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); if (e.repeat) return; keys.add(e.key)
     if (e.key === ' ' || e.key === 'Enter') { if (state === 'title') launch(); else if (state === 'down' && t - downAt > 1) title() } else if (e.key === 'r') title(); else if (e.key === 'Escape') leave(); else if (e.key === 'i') invert = !invert; else if (e.key === 'b') lens = !lens; else if (e.key === 'd') $('dbg').style.display = $('dbg').style.display === 'block' ? 'none' : 'block'
   })
   addEventListener('keyup', e => keys.delete(e.key)); addEventListener('blur', () => keys.clear())
+  if (PHONE) {
+    const row = document.createElement('div'), key = (text: string, f: () => void, big = false) => { const b = document.createElement('button'); b.textContent = text; b.onclick = f; if (big) b.className = 'big'; row.append(b); return b }
+    row.id = 'keys'; key('Cities', leave); key('Fly', async () => { if (state === 'down' && t - downAt > 1) title(); if (state === 'title') { (navigator as any).wakeLock?.request('screen').catch(() => {}); await tilt!.ask(); if (state !== 'title') return; tilt!.center(); launch() } }, true)
+    const quit = document.createElement('button'); quit.id = 'quit'; quit.textContent = '\u2715'; quit.setAttribute('aria-label', 'Back to the start'); quit.onclick = () => title(); $('ui').after(quit)
+    const turn = key('', () => { tilt!.set(!tilt!.on); felt(); if (state === 'title') title() }), felt = () => { turn.textContent = `Turn to look: ${tilt!.on ? 'on' : 'off'}` }; felt(); $('msg').after(row)
+  }
   const looking = () => keys.has('Shift'), arrows = (a: string, b: string) => (keys.has('Arrow' + a) ? 1 : 0) - (keys.has('Arrow' + b) ? 1 : 0), UP = new V3(0, 1, 0)
-  const end = (why: string) => { state = 'down'; downAt = t; const s = Math.round(fl.time), d = Math.hypot(fl.p.x - START.x, fl.p.z - START.z); setTimeout(() => { if (state === 'down') card(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${why} ${d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m'} away. Space to fly again, Esc for another city or weather.`) }, 1400) }
+  const end = (why: string) => { state = 'down'; downAt = t; const s = Math.round(fl.time), d = Math.hypot(fl.p.x - START.x, fl.p.z - START.z); setTimeout(() => { if (state === 'down') card(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, `${why} ${d > 1000 ? (d / 1000).toFixed(2) + ' km' : Math.round(d) + ' m'} away.${PHONE ? '' : ' Space to fly again, Esc for another city or weather.'}`) }, 1400) }
 
   /** Height of the road, pavement, lawn or water under the plane. */
   const floor = () => { const c = street.cast(tmp2.set(fl.p.x, fl.p.y + 1, fl.p.z), DOWN, fl.p.y + 2); return c ? fl.p.y + 1 - c.t : -1.8 }
@@ -89,7 +102,7 @@ export async function boot() {
       throwT += dt; const a = THREE.MathUtils.smoothstep(throwT, 0, WIND_UP), b = Math.min(1, Math.max(0, (throwT - WIND_UP) / (THROW - WIND_UP))), back = onBalcony(2.25, 1.66, 0.16, tmp)
       fl.p.lerpVectors(START, back, a).lerp(RELEASE, b * b); fl.p.y += Math.sin(a * Math.PI) * 0.07; fl.q.copy(lie(0)).slerp(qAim.setFromEuler(eul.set(0.16 * (1 - b) - 0.03 * b, -HEAD, 0, 'YXZ')), a); if (throwT >= THROW) release()
     } else if (state === 'fly') {
-      const g = looking() ? 0 : 1; input.x = arrows('Right', 'Left') * g; input.y = arrows('Up', 'Down') * (invert ? -1 : 1) * g
+      const g = looking() ? 0 : 1; input.x = arrows('Right', 'Left') * g; input.y = arrows('Up', 'Down') * (invert ? -1 : 1) * g; if (stick) { input.x = THREE.MathUtils.clamp(input.x + stick.x, -1, 1); input.y = THREE.MathUtils.clamp(input.y + stick.y * (invert ? -1 : 1), -1, 1) }
       wash.begin(fl.p, t); const o = tmp.copy(fl.p), hit = fl.step(dt, input, wind.samples, traffic); dist += fl.p.distanceTo(o); if (chopper && fl.time - fl.hitAt > 0.4 && wash.strike(fl.p, tmp2)) { fl.v.copy(tmp2); fl.w.set(Math.random() * 30 - 15, Math.random() * 20 - 10, Math.random() * 30 - 15); fl.damage = Math.min(1, fl.damage + 0.4); fl.hitAt = fl.time; fl.rough = 1 } uCrumple.value = fl.damage
       if (hit === 'ground') { fl.v.y = 0; end('Touched down') } else if (fl.rest > 2.5) end('Came to rest on a rooftop')
     } else if (state === 'down' && fl.p.y < 1) {                                   // skid to a stop on the street
@@ -103,6 +116,8 @@ export async function boot() {
   /** Shift and the arrows swing the camera around the plane, which flies on by itself; let go of Shift and a spring brings it back behind. */
   const glance = { yaw: 0, pitch: 0, vy: 0, vp: 0 }, SPRING = 3.4
   const swing = (dt: number) => {
+    tilt?.update(dt)
+    if (tilt?.live && state !== 'title') { const k = 1 - Math.exp(-dt * 9); glance.yaw = tilt.yaw + (glance.yaw - tilt.yaw) * (1 - k); glance.pitch = tilt.pitch + (glance.pitch - tilt.pitch) * (1 - k); glance.vy = glance.vp = 0; return }
     const g = glance, held = looking(), k = 1 - Math.exp(-dt * 7)
     if (held) { g.vy += (arrows('Right', 'Left') * 2 - g.vy) * k; g.vp += (arrows('Up', 'Down') * 1.3 - g.vp) * k } else { g.vy -= (g.vy * 2 + g.yaw * SPRING) * SPRING * dt; g.vp -= (g.vp * 2 + g.pitch * SPRING) * SPRING * dt }
     g.yaw += g.vy * dt; g.pitch += g.vp * dt; if (held) { g.yaw -= Math.round(g.yaw / 6.2832) * 6.2832; const p = THREE.MathUtils.clamp(g.pitch, -1.25, 0.95); if (p !== g.pitch) { g.pitch = p; g.vp = 0 } }      // home by the shorter way round
@@ -140,19 +155,30 @@ export async function boot() {
   const dial = $('dial'); let heading = 1e9
   const compass = () => { const d = Math.hypot(fl.v.x, fl.v.z) > 0.6 ? fl.v : tmp.set(0, 0, -1).applyQuaternion(fl.q), h = Math.round(Math.atan2(d.x, -d.z) * 360 / Math.PI) / 2; if (h !== heading) { heading = h; dial.style.transform = `rotate(${-h}deg)` } }
   const tidy = shed(renderer, Object.values(city.chunks).flat())
-  const pace = new Pace(), tick = (now: number) => { const n = pace.due(now); if (n) frame(now, n) }
+  const pace = new Pace(), turns = PHONE ? new Turns((renderer.backend as any).device) : null, display = PHONE ? makeScreen(renderer.domElement) : null; let told = 0, toldAt = 0, cpu = 0
+  const tick = (now: number) => {
+    const r = pace.due(now, turns?.ready); if (!r) return; const c0 = performance.now(); frame(now, r); cpu += (performance.now() - c0 - cpu) * 0.1; if (!turns) return; display!.frame(); turns.sent()
+    if (now - toldAt > 1000) { const s = `${Math.round((n - told) * 1000 / (now - toldAt))} fps, prepare ${Math.round(cpu)} ms, wait ${Math.round(turns.wait)} ms, ${turns.waiting} under way, ${gov.info.name}`; if (toldAt) { note(`${state} ${s}`); display!.second(s) } told = n; toldAt = now }
+  }
   /** `refreshes`: how long the previous picture was up, in refreshes of the screen. */
   const frame = (now: number, refreshes = 0) => {
     const raw = refreshes ? Math.min(100, refreshes * 1000 / pace.hz) : Math.min(100, now - last); last = now; const dt = auto ? 1 / 60 : Math.min(raw / 1000, 0.05); n++; uFrame.value = n % 61; glow.begin(fl.p); simulate(dt); uBefore.value = uTime.value; uTime.value = t; show.update(t); if (chopper) { chopper.update(t); wash.rotor(t, chopper.hub, chopper.axis, chopper.right, chopper.speed) } fixed(); glow.commit(); if (!free) chase(dt); if (free) { post.bars.value = 0; if (Q.has('far')) { post.focus.value = FOCUS; post.nearK.value = 0; post.aperture.value = FAR * FOCUS } else post.aperture.value = 0 }
     uCam.value.copy(camera.position); if (dt > 0) { tmp.copy(camera.position).sub(prevCam).multiplyScalar(1 / dt); if (tmp.length() < 60) uCamVel.value.lerp(tmp, 0.35); prevCam.copy(camera.position) }
-    const timed = !busy && n % 6 === 0; if (timed) { busy = true; timer.begin() }
+    const timed = !busy && n % 6 === 0 && (!PHONE || Q.has('timer')); if (timed) { busy = true; timer.begin() }
     props.update(camera); cullOuter(camera.position); particles.update(free ? camera.position : fl.p, dt); if (fl.p.y < 140) carMap.follow(tmp.set(fl.p.x, 0, fl.p.z), 62, 160); if (n < 3 || !WX.night) { if (fl.p.y < 140 || n < 3) carMap.render(renderer); planeMap.render(renderer) } mirror.render(camera, below()); post.render(); compass()
     if (timed) timer.end().then((r: any) => { busy = false; if (r) gov.sample(r.delta) }, () => { busy = false })
-    gov.frame(raw, refreshes > pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
+    if (turns) gov.gpu = turns.wait; gov.frame(raw, refreshes / pace.hold); if (n === 2) mark('first frame'); if (n % 60 === 2) tidy()
     if (n % 12 === 0 && $('dbg').style.display === 'block') $('dbg').textContent = `${(1000 / gov.ms).toFixed(0)} fps   gpu ${gov.gpu.toFixed(1)} ms\nquality ${gov.info.name} (${Math.round(gov.info.scale * 100)}%)\nair ${fl.air.length().toFixed(1)} m/s   ground ${fl.v.length().toFixed(1)} m/s\nwind ${fl.wind.length().toFixed(1)} m/s   lift ${fl.wind.y.toFixed(1)}\nheight ${fl.p.y.toFixed(0)} m   climb ${fl.v.y.toFixed(1)} m/s\ntriangles ${(renderer.info.render.triangles / 1e6).toFixed(1)} M   cars ${traffic.count}`
   }
-  reset(); msg('Folding the plane'); await step(); frame(performance.now()); await (renderer.backend as any).device.queue.onSubmittedWorkDone()
+  reset(); msg('Folding the plane'); await step(); const done = () => (renderer.backend as any).device.queue.onSubmittedWorkDone() as Promise<void>
+  if (PHONE) {      // the first picture is built up a few things at a time: preparing everything at once takes more memory than a phone gives
+    const hidden = new Map<THREE.Object3D, number>(); for (const s of [scene, motes.scene]) s.traverse(o => { if ((o as THREE.Mesh).isMesh || (o as THREE.Points).isPoints) { hidden.set(o, o.layers.mask); o.layers.mask = 0 } })
+    const all = [...hidden], N = 4
+    for (let i = 0; i <= all.length; i += N) { frame(performance.now()); await done(); tidy(); await step(); msg(`Folding the plane ${Math.round(i / all.length * 100)}%`); for (const [o, m] of all.slice(i, i + N)) o.layers.mask = m }
+  }
+  frame(performance.now()); await done(); tidy()
+  await watch(renderer, adapter, () => frame(performance.now()), post.chain, () => `${CITY.name} ${WX.name}, ${state}, ${n} frames, quality ${gov.info.name}, show ${SHOW}, ${log.join(', ')}`).start()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
-  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, cityMap, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, tilt, stick, chopper, boats, airliners, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }

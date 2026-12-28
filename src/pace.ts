@@ -4,10 +4,10 @@ const RATES = [240, 165, 144, 120, 100, 90, 75, 60, 50]
 export class Pace {
   hz = 60; hold = 1; private seen: number[] = []; private last = 0; private shown = 0
   /** Refreshes since the last picture if it is time for a new one, otherwise 0. */
-  due(now: number) {
+  due(now: number, ready = true) {
     const d = now - this.last; this.last = now
     if (d > 2 && d < 60) { this.seen.push(d); if (this.seen.length >= 90) { const s = this.seen.sort((a, b) => a - b), q = 1000 / s[9]; this.seen = []; this.hz = RATES.reduce((a, b) => Math.abs(b - q) < Math.abs(a - q) ? b : a); this.hold = Math.max(1, Math.round(this.hz / 60)) } }      // refreshes between callbacks: the shortest gaps seen are single ones
-    const n = Math.max(1, Math.round((now - this.shown) * this.hz / 1000)); if (n < this.hold) return 0
+    const n = Math.max(1, Math.round((now - this.shown) * this.hz / 1000)); if (n < this.hold || !ready) return 0
     this.shown = now; return n
   }
 }

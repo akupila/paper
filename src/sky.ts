@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T } from './tsl'
+import { PHONE } from './touch'
 import { sunDir, skySun } from './env'
 import { WX } from './weather'
 const { wgslFn, Fn, vec2, vec3, vec4, float, uv, texture, texture3D, textureStore, uvec3, globalId, uniform, atan, sqrt, max, abs, fract, normalize, dot, smoothstep, exp, mix, positionWorld, cameraPosition } = T
@@ -80,7 +81,7 @@ export async function bakeSky(renderer: THREE.WebGPURenderer, progress: (f: numb
   noise.wrapS = noise.wrapT = noise.wrapR = THREE.RepeatWrapping; noise.generateMipmaps = false; noiseTex = noise
   await renderer.computeAsync(Fn(() => { textureStore(noise, globalId, tileNoise(vec3(globalId).add(0.5).div(S))).toWriteOnly() })().compute([S / 4, S / 4, S / 4] as any, [4, 4, 4]))
 
-  const W = 8192, H = 2048
+  const W = PHONE ? 4096 : 8192, H = W / 4
   const opts = { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter } as const
   skyTex = new THREE.RenderTarget(W, H, { ...opts, generateMipmaps: true })
   const dir = Fn(() => { const p = uv(), e = p.y.sub(0.0075).div(0.985).clamp(0, 1), y = e.mul(e), a = p.x.mul(6.2831853), r = sqrt(max(float(1).sub(y.mul(y)), 0)); return vec3(a.cos().mul(r), y, a.sin().mul(r)) })
@@ -90,7 +91,7 @@ export async function bakeSky(renderer: THREE.WebGPURenderer, progress: (f: numb
   hazeTex = new THREE.RenderTarget(512, 128, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }); const hm = new THREE.NodeMaterial(); hm.fragmentNode = Fn(() => vec4(atmosphere(normalize(dir()), skySun), 1))()
   renderer.setRenderTarget(hazeTex); new THREE.QuadMesh(hm).render(renderer)
   const ac = renderer.autoClear; renderer.autoClear = false; skyTex.scissorTest = true
-  const N = 32   // must divide H, or fractional scissors leave seams
+  const N = PHONE ? 64 : 32   // must divide H, or fractional scissors leave seams
   for (let i = 0; i < N; i++) {     // strips keep each submit short, so the browser never stalls
     skyTex.scissor.set(0, i * H / N, W, H / N);
     renderer.setRenderTarget(skyTex); quad.render(renderer); await (renderer.backend as any).device.queue.onSubmittedWorkDone(); progress(i / N)

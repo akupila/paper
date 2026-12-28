@@ -1,12 +1,12 @@
 import puppeteer from 'puppeteer-core'
-// node scripts/cost.mjs city weather level view... (x,y,z,heading,pitch,fov): cost of groups of meshes from GPU timestamps, hidden and shown in turn; JS=... toggles something else (returns undo)
+// node scripts/cost.mjs city weather level view... (x,y,z,heading,pitch,fov): cost of groups of meshes from GPU timestamps, hidden and shown in turn; JS=... toggles something else (returns undo); PHONE=1 for the phone version
 const [city, weather, level, ...views] = process.argv.slice(2), b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 900000, args: ['--enable-unsafe-webgpu', '--enable-webgpu-developer-features', '--use-angle=metal', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
-const p = await b.newPage(); await p.setViewport({ width: 1512, height: 945, deviceScaleFactor: 2 }); p.on('pageerror', e => console.log('PE', e.message.slice(0, 300)))
+const p = await b.newPage(); await p.setViewport(process.env.PHONE ? { width: 402, height: 690, deviceScaleFactor: 2 } : { width: 1512, height: 945, deviceScaleFactor: 2 }); p.on('pageerror', e => console.log('PE', e.message.slice(0, 300)))
 await p.evaluateOnNewDocument(() => {
   const T = window.__gpu = { on: false, names: [], qs: null }
   for (const k of ['beginRenderPass', 'beginComputePass']) { const f = GPUCommandEncoder.prototype[k]; GPUCommandEncoder.prototype[k] = function (d = {}) { if (!T.on || T.names.length >= 200) return f.call(this, d); const i = T.names.length, c = [...(d.colorAttachments ?? [])].filter(Boolean); T.names.push(c.length === 2 ? 'main' : k[5] === 'C' ? 'compute' : 'post'); return f.call(this, { ...d, timestampWrites: { querySet: T.qs, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } }) } }
 })
-await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?city=${city}&weather=${weather}&level=${level}`); await p.waitForFunction(() => window.__dbg?.frames() > 20, { timeout: 200000 })
+await p.goto(`http://localhost:${process.env.PORT ?? 5199}/?city=${city}&weather=${weather}&level=${level}${process.env.PHONE ? '&phone=1&show=0' : ''}`); await p.waitForFunction(() => window.__dbg?.frames() > 20, { timeout: 200000 })
 for (const v of views) console.log('==', city, weather, 'level', level, v, '\n' + await p.evaluate(async (v, JS) => {
   const d = window.__dbg, T = window.__gpu, dev = d.renderer.backend.device, Q = dev.queue; d.look(v); d.renderer.setAnimationLoop(null); T.qs ??= dev.createQuerySet({ type: 'timestamp', count: 400 }); const rb = dev.createBuffer({ size: 3200, usage: 0x200 | 4 }), mb = dev.createBuffer({ size: 3200, usage: 9 })
   const med = a => a.sort((x, y) => x - y)[a.length >> 1]

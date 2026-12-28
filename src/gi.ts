@@ -6,11 +6,12 @@ import { citySun1, citySunC } from './shadows'
 import { hash12 } from './noise'
 import { CITY, GRID } from './city'
 import { WX, DEEP, LAMP } from './weather'
+import { PHONE } from './touch'
 import { once } from './unload'
 const { Fn, vec2, vec3, vec4, float, uint, uvec3, int, uniform, texture, texture3D, textureStore, globalId, Loop, If, Break, sqrt, dot, max, min, mix, clamp, select, step, abs, normalize, smoothstep, exp } = T
 
 /** Indirect light for the whole city: L1 spherical-harmonic radiance, traced once at load through the height field. */
-const NX = 448, NY = CITY.top > 500 ? 64 : 48, H = CITY.top - 10
+const FINE = PHONE ? 2 : 1, NX = 448 / FINE, NY = (CITY.top > 500 ? 64 : 48) / FINE, H = CITY.top - 10
 export let heightTex: THREE.DataTexture, albedoTex: THREE.Texture
 let vol: any[] = []
 /** Height of a texel of the map, while the city is being set up. */

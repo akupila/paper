@@ -1,0 +1,18 @@
+// Plays the game with fingers in a pretend phone, upright and on its side: node scripts/touch.mjs outDir [city:weather]  (dev server must be running)
+import puppeteer from 'puppeteer-core'
+const [out, cw = 'nyc:rain'] = process.argv.slice(2), [city, weather] = cw.split(':'), base = `http://localhost:${process.env.PORT ?? 5199}/`
+const b = await puppeteer.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true, protocolTimeout: 600000, args: ['--enable-unsafe-webgpu', '--use-angle=metal'] }), wait = ms => new Promise(r => setTimeout(r, ms))
+for (const [name, width, height] of [['upright', 402, 778], ['side', 874, 402]]) {
+  const p = await b.newPage(); p.on('pageerror', e => console.log('error', String(e).slice(0, 400))); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log(m.text().slice(0, 400)))
+  await p.setViewport({ width, height, deviceScaleFactor: 2, isMobile: true, hasTouch: true, isLandscape: width > height })
+  const shot = n => p.screenshot({ path: `${out}/${name}-${n}.png` }), press = async text => { const h = await p.evaluateHandle(t => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === t), text); await h.asElement().tap() }, get = () => p.evaluate(() => { const d = window.__dbg, f = d.fl; return { state: d.state(), x: f.p.x, y: f.p.y, z: f.p.z, bank: f.bank, elev: f.elev, look: d.glance.yaw } })
+  await p.goto(base); await wait(1800); await shot('1-menu'); await press('Tokyo'); await wait(900); await press('Winter morning'); await wait(1500); await shot('2-menu')
+  await press({ nyc: 'New York', tokyo: 'Tokyo', paris: 'Paris', dubai: 'Dubai', helsinki: 'Helsinki' }[city]); await press({ rain: 'Golden hour', dusk: 'Summer evening', winter: 'Winter morning' }[weather]); await Promise.all([p.waitForNavigation(), press('Fly')])
+  await p.waitForFunction(() => window.__dbg?.frames() > 100, { timeout: 200000 }); await wait(2600); await shot('3-title'); await press('Fly'); await wait(1900); await shot('4-thrown')
+  const t = await p.touchscreen.touchStart(width * .3, height * .6); await t.move(width * .3 + 45, height * .6 + 25); await wait(900); const a = await get(); await shot('5-steer'); console.log(name, 'dragged right and down:', JSON.stringify(a))
+  const u = await p.touchscreen.touchStart(width * .7, height * .5); await u.move(width * .7 - 90, height * .5); await wait(400); console.log(name, 'second finger, ignored:', JSON.stringify(await get())); await shot('6-look'); await u.end(); await t.end(); await wait(1500); console.log(name, 'let go:', JSON.stringify(await get()))
+  await p.evaluate(() => { const f = window.__dbg.fl; f.p.y = 6; f.v.set(3, -6, 3) }); await wait(3800); await shot('7-end'); console.log(name, 'down:', (await get()).state); await press('Fly'); await wait(1200); console.log(name, 'again:', (await get()).state); await wait(1300); await press('\u2715'); await wait(1600); console.log(name, 'cross:', (await get()).state); await shot('8-back'); await Promise.all([p.waitForNavigation(), press('Cities')]); console.log(name, 'cities:', await p.evaluate(() => !document.getElementById('menu').hidden))
+  // as after a page that the phone closed
+  const note = await p.evaluateOnNewDocument(() => sessionStorage.setItem('unfinished', 'nyc rain: Bouncing light 40%')); await p.goto(base + `?city=${city}&weather=${weather}`); await p.removeScriptToEvaluateOnNewDocument(note.identifier); await wait(1200); await shot('9-cut'); await press('Try again'); await p.waitForFunction(() => window.__dbg?.frames() > 100, { timeout: 200000 }); await p.close()
+}
+await b.close()

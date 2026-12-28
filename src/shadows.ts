@@ -4,6 +4,7 @@ import { SUN, MAP, uTime } from './env'
 import { ign, vnoise } from './noise'
 import { CITY } from './city'
 import { WX } from './weather'
+import { PHONE } from './touch'
 const { Fn, vec2, vec3, vec4, float, uniform, texture, Loop, int, max, min, clamp, sqrt, dot, select, ivec2, step } = T
 
 /** An orthographic sun view. `once` maps are rendered a single time at load. */
@@ -34,10 +35,16 @@ export class SunMap {
     r.setRenderTarget(this.rt); r.clear(); r.render(this.scene, this.cam); r.setRenderTarget(null)
     this.mat.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)
   }
+  /** The same picture, a few meshes at a time: a phone has neither the time nor the memory to sort a whole city into tiles in one go. */
+  async renderInParts(r: THREE.WebGPURenderer) {
+    const all = [...this.scene.children], clear = r.autoClear, N = 2; for (const o of all) o.visible = false; r.setRenderTarget(this.rt); r.clear(); r.autoClear = false
+    for (let i = 0; i < all.length; i += N) { const part = all.slice(i, i + N); for (const o of part) o.visible = true; r.setRenderTarget(this.rt); r.render(this.scene, this.cam); r.setRenderTarget(null); for (const o of part) o.visible = false; await (r.backend as any).device.queue.onSubmittedWorkDone() }
+    r.autoClear = clear; for (const o of all) o.visible = true; this.mat.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)
+  }
   coord(p: any) { const c = this.mat.mul(vec4(p, 1)).xyz; return vec3(c.x.mul(0.5).add(0.5), c.y.mul(-0.5).add(0.5), c.z) }
 }
 
-export const cityMap = new SunMap(16384, 4096)
+export const cityMap = PHONE ? new SunMap(8192, 2048) : new SunMap(16384, 4096)
 export const carMap = new SunMap(2048, 2048)
 export const planeMap = new SunMap(1024, 1024)
 

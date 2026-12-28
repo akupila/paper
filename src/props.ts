@@ -243,7 +243,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
       const p = cam.position, moved = last.distanceToSquared(p); if (next >= sets.length && moved < 9 && lastQ.angleTo(cam.quaternion) < 0.07) return
       if (next >= sets.length) { last.copy(p); lastQ.copy(cam.quaternion); next = 0 }      // and are renewed a few kinds per frame, so no single frame pays for all
       const upto = moved > 400 ? sets.length : Math.min(sets.length, next + 3)
-      wide.fov = Math.min(150, cam.fov + 14); wide.aspect = cam.aspect * 1.1; wide.near = 0.05; wide.far = 5000; wide.updateProjectionMatrix(); wide.position.copy(p); wide.quaternion.copy(cam.quaternion); wide.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse))
+      wide.fov = Math.min(150, cam.getEffectiveFOV() + 14); wide.aspect = cam.aspect * 1.1; wide.near = 0.05; wide.far = 5000; wide.updateProjectionMatrix(); wide.position.copy(p); wide.quaternion.copy(cam.quaternion); wide.updateMatrixWorld(); fr.setFromProjectionMatrix(pm.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse))
       for (; next < upto; next++) {
         const { src, near, mid, far, rest, d, k, grid } = sets[next]
         for (const l of [near, mid, far, rest]) for (const b of l) b.reset()

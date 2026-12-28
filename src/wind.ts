@@ -5,6 +5,7 @@ import { heightTex } from './gi'
 import type { Traffic } from './traffic'
 import type { Pack } from './pack'
 import { CITY } from './city'
+import { PHONE } from './touch'
 import { once } from './unload'
 const { texture3D, uniform, vec3, vec4, select, abs, max, Fn } = T
 
@@ -108,7 +109,7 @@ export function unpackWind(p: Pack<{ size: number[], step: number }>) {
   return o
 }
 
-const N = [80, 56, 80], DX = 1.5
+const N = PHONE ? [56, 40, 56] : [80, 56, 80], DX = 1.5
 const uOrigin = uniform(new THREE.Vector3()); let baseTex: THREE.Data3DTexture, liveTex: any
 /** Air velocity (m/s) anywhere in the city: live solver near the plane, baked field elsewhere. */
 export const windAt = Fn(([p]: any) => {
