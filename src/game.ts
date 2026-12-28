@@ -19,6 +19,7 @@ import { makeShops } from './shops'
 import { makeShow } from './show'
 import { Wash } from './wash'
 import { makeHelicopter } from './helicopter'
+import { makeBoats } from './boats'
 import { glow, makeFixed } from './glow'
 import { CITY, WORLD } from './city'
 import { DECK } from './weather'
@@ -39,7 +40,7 @@ export async function boot() {
   const camera = new THREE.PerspectiveCamera(58, 1, 0.05, 14000), scene = new THREE.Scene()
   const t0 = performance.now(), log: string[] = [], mark = (n: string) => log.push(`${n} ${Math.round(performance.now() - t0)}ms`)
   progress.seen = f => msg(`Unfolding ${CITY.name} ${Math.round(f * 100)}%`); msg(`Unfolding ${CITY.name}`)
-  const baking = Q.has('bakewind'), [city, , models, base] = await Promise.all([loadCity(), loadTextures(), loadModels(), baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind), baking ? null : makeShops(scene)]); progress.seen = null; mark('load')
+  const baking = Q.has('bakewind'), loading = loadModels(), [city, , models, base, , boats] = await Promise.all([loadCity(), loadTextures(), loading, baking ? null : Pack.open(`${WORLD}/wind.pak`).then(unpackWind), baking ? null : makeShops(scene), baking ? null : makeBoats(scene, loading)]); progress.seen = null; mark('load')
   if (baking) {
     const w = await bakeCityWind(renderer, f => msg(`Solving wind ${Math.round(f * 100)}%`)), u8 = new Uint8Array(w.buffer); let s = ''; for (let i = 0; i < u8.length; i += 32766) s += btoa(String.fromCharCode(...u8.subarray(i, i + 32766)))
     const g = THREE.DataUtils.fromHalfFloat, stat = [1, 4, 10, 22, 30].map(y => { let m = 0, up = 0, mx = 0, n = 0; for (let z = 40; z < 216; z++) for (let x = 40; x < 216; x++) { const o = ((z * BASE[1] + y) * BASE[0] + x) * 4, a = g(w[o]), b = g(w[o + 1]), c = g(w[o + 2]); m += Math.hypot(a, c); up = Math.max(up, b); mx = Math.max(mx, Math.hypot(a, b, c)); n++ } return `h=${y * 14 + 7}: mean ${(m / n).toFixed(2)} max ${mx.toFixed(2)} updraft ${up.toFixed(2)}` })
@@ -81,7 +82,7 @@ export async function boot() {
   const floor = () => { const c = street.cast(tmp2.set(fl.p.x, fl.p.y + 1, fl.p.z), DOWN, fl.p.y + 2); return c ? fl.p.y + 1 - c.t : -1.8 }
   const simulate = (dt: number) => {
     t += dt; simTime += dt; const ticks = Math.min(3, Math.floor(simTime * 60 + 0.01)); simTime -= ticks / 60; if (simTime > 0.1) simTime = 0
-    traffic.update(dt, fl.p, camera); wind.update(ticks, fl.p, fl.v, fl.probes(), traffic)
+    traffic.update(dt, fl.p, camera); boats?.update(dt, camera); wind.update(ticks, fl.p, fl.v, fl.probes(), traffic)
     if (state === 'throw') {                                                          // lifted off the ledge, drawn back, flung
       throwT += dt; const a = THREE.MathUtils.smoothstep(throwT, 0, WIND_UP), b = Math.min(1, Math.max(0, (throwT - WIND_UP) / (THROW - WIND_UP))), back = onBalcony(2.25, 1.66, 0.16, tmp)
       fl.p.lerpVectors(START, back, a).lerp(RELEASE, b * b); fl.p.y += Math.sin(a * Math.PI) * 0.07; fl.q.copy(lie(0)).slerp(qAim.setFromEuler(eul.set(0.16 * (1 - b) - 0.03 * b, -HEAD, 0, 'YXZ')), a); if (throwT >= THROW) release()
@@ -150,5 +151,5 @@ export async function boot() {
   reset(); msg('Folding the plane'); await step(); frame(performance.now()); await (renderer.backend as any).device.queue.onSubmittedWorkDone()
   renderer.setAnimationLoop(tick); if (auto) launch(); else title(); $('shade').style.opacity = '0'
   const lookAt = (s: string) => { free = true; const [x, y, z, yaw, pitch, fov] = s.split(',').map(Number); camera.position.set(x, y, z); camera.rotation.set(pitch * Math.PI / 180, -yaw * Math.PI / 180, 0, 'YXZ'); if (fov) { camera.fov = fov; camera.updateProjectionMatrix() }; fl.p.set(x, y, z) }
-  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
+  Object.assign(window as any, { __dbg: { motes, uMirror, frame, tick, renderer, camera, scene, post, look: lookAt, log, frames: () => n, THREE, fl, keys, gov, pace, wind, traffic, launch, title, release, glance, chopper, boats, wash, glow, state: () => state, time: () => t, clock: (v: number, k: number) => { t = v; n = k }, chase: () => { free = false } } })
 }

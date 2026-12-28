@@ -258,7 +258,7 @@ def helsinki():
     import helsinki as H; H.build()
 globals().get(CITY, lambda: None)()
 import monuments, events, downtown; [f() for m in (monuments, events, *([downtown] if CITY == 'nyc' else [])) for f in getattr(m, CITY.upper(), [])]
-import signals; signals.build(CITY)
+import signals, vans, furniture, boats; signals.build(CITY); vans.build(CITY); furniture.build(CITY); boats.build(CITY)
 if CITY == 'nyc': import cars, rooftop; cars.emergency(); cars.helicopter(); rooftop.build()
 import transit
 if CITY != "nyc": transit.bus(CITY)          # takes the place of New York's, which is among the shared models

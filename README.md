@@ -64,6 +64,9 @@ Monuments with a model of their own are listed under `landmark` in `cities.json`
 - `src/sky.ts`, `src/gi.ts`, `src/shadows.ts`: the sun never moves, so sky, clouds, bounced light and city shadows are computed once at load.
 - `src/facade.ts`: windows, interiors and glass reflections, all procedural.
 - `scripts/shops.py`: every shop, cafe, bank and hotel on the map gets a front on the nearest free wall, with its name over the door. The lettering is set in free fonts and the company's colours, without logo artwork, and stored as distance fields (`signs.webp`). `scripts/rooms.py` renders the rooms behind the glass in Blender; `src/shops.ts` draws the fronts and `src/rooms.ts` looks into the rooms with one texture read.
+- `scripts/furniture.py` and `scripts/kerbside.py`: models of what stands on each city's pavements, and where. Hydrants, bins, benches, post boxes, metro entrances, advertising columns and bicycle docks are at their mapped places; fire escapes line up with the window floors of `src/facade.ts`.
+- `scripts/vans.py`: four delivery vans per city, in the colours of companies that drive there. Some are parked, some take part in the traffic.
+- `scripts/waterways.py`, `scripts/boats.py`, `src/boats.ts`: boats on the mapped ferry lines and on the Seine, with wakes and with their lights on the water.
 - `scripts/roadnet.py`: lanes, junctions, ways through them and the phases of the traffic lights, from the mapped streets. `src/roads.ts` drives on it: cars queue, change lanes, give way, and pull aside for sirens. `scripts/signals.py` and `src/signals.ts` are the masts and their lamps, lit by the same clock.
 - `src/wind.ts`: D3Q19 lattice Boltzmann solver. Coarse and baked for the whole city, 1.5 m and live around the plane.
 - `scripts/rails.py`, `src/trains.ts`: a way through the mapped tracks from every platform to the edge of the map, and trains that never take conflicting ones.

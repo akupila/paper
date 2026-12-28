@@ -101,7 +101,8 @@ function material(moving: Moving, foliage: boolean) {
       const alb = select(stone, carved, select(paint, bodyCol.rgb, select(cloth, bodyCol.rgb.mul(tint).mul(1.2), select(metal, tint.mul(0.25), select(code.equal(MATTE), tint.mul(grit), crowd ? mix(tint, bodyCol.rgb.mul(dot(tint, vec3(0.6, 1.4, 0.5)).add(0.35)), dress.mul(select(bodyCol.r.lessThan(0), 0, 0.85))) : tint))))), f0 = select(metal, tint, select(glass, vec3(0.08), vec3(0.04))), gloss = paint.or(glass)
       const along = select(abs(nl.x).greaterThan(abs(nl.z)), lp.z, lp.x), pool = cos(along.mul(6.2832 / 5.6)).mul(0.5).add(0.5), climb = lp.y.mul(0.09).add(0.6)
       const flood = WX.night && !moving ? mix(vec3(1), vec3(0.45), smoothstep(0.55, 0.85, tint.g)).mul(mix(0.42, 1, smoothstep(0.10, 0.34, tint.g))).mul(mix(vec3(1, 0.56, 0.22), vec3(1, 0.70, 0.40), clamp(lp.y.div(45), 0, 1)).mul(exp(lp.y.mul(-0.05)).mul(mix(1, pool, float(1).div(climb.mul(climb).add(1)))).mul(1.9).add(0.42)).mul(float(1).sub(dirt.mul(0.9))).mul(mix(nn.y.mul(-0.5).add(0.62), 0.05, smoothstep(0.15, 0.85, nn.y))).mul(1.5)) : vec3(0)
-      const em = select(stone, carved.mul(flood).mul(select(tint.g.greaterThan(tint.r.mul(1.3)), vec3(0.34, 0.50, 0.95), vec3(1))), select(code.equal(HEAD), vec3(34, 28, 20).mul(max(dot(nn, V), 0.1)), select(code.equal(TAIL), vec3(3.4, 0.10, 0.05), select(code.equal(SIGN), tint.mul(3.2), vec3(0)))).mul(select(code.equal(SIGN), 1, bodyCol.a))).toVar()
+      const em = select(stone, carved.mul(flood).mul(select(tint.g.greaterThan(tint.r.mul(1.3)), vec3(0.34, 0.50, 0.95), vec3(1))), select(code.equal(HEAD), vec3(34, 28, 20).mul(max(dot(nn, V), 0.1)), select(code.equal(TAIL), vec3(3.4, 0.10, 0.05), select(code.equal(SIGN), tint.mul(3.2), vec3(0)))).mul(select(code.equal(SIGN), select(bodyCol.a.lessThan(0), bodyCol.a.negate(), 1), max(bodyCol.a, 0)))).toVar()      // a negative strength dims signs and lit windows instead of lamps
+     
       if ((!moving || crowd) && WX.lamps) em.addAssign(alb.mul(vec3(1, 0.60, 0.29)).mul(vec3(...LAMP)).mul(nn.y.mul(0.35).add(0.65)).mul(0.36 * WX.lamps).mul(clamp(bodyCol.a.sub(1), 0, 1)))      // under the lamps of a terrace
       // the same film of rain on everything that faces up: reflective all over, a sharper mirror where it stands deeper
       const white = WX.snow ? snowCover(nn.y, P.xz).mul(moving ? (DEEP ? smoothstep(0.90, 0.97, nn.y).mul(smoothstep(1.2, 1.5, P.y)).mul(0.85) : 0) : 1).mul(select(code.equal(HEAD).or(code.equal(TAIL)).or(code.equal(SIGN)).or(person), 0, 1)).toVar() : float(0)      // parked cars, railings and roof plant are snowed in; traffic has shaken it off, or carries a little on the roof
@@ -150,7 +151,9 @@ export const PAINTS = [[0.02, 0.02, 0.022], [0.55, 0.55, 0.54], [0.30, 0.31, 0.3
 /** What people wear, and what cafes put up. */
 export const CLOTHES = [[0.025, 0.027, 0.032], [0.05, 0.06, 0.09], [0.42, 0.40, 0.36], [0.60, 0.59, 0.56], [0.16, 0.025, 0.02], [0.10, 0.14, 0.22], [0.22, 0.17, 0.11], [0.055, 0.09, 0.06], [0.33, 0.22, 0.05], [0.12, 0.12, 0.125], [0.30, 0.12, 0.10], [0.14, 0.22, 0.30]]
 const AWNINGS = [[0.30, 0.02, 0.018], [0.58, 0.52, 0.42], [0.02, 0.09, 0.045], [0.02, 0.03, 0.09], [0.62, 0.60, 0.56], [0.36, 0.10, 0.02], [0.05, 0.05, 0.052], [0.58, 0.52, 0.42], [0.30, 0.02, 0.018], [0.10, 0.02, 0.03]], BLANKETS = [[0.20, 0.045, 0.04], [0.08, 0.12, 0.22], [0.34, 0.29, 0.21], [0.09, 0.15, 0.09], [0.24, 0.23, 0.22]], CHAIRS = [[0.22, 0.13, 0.06], [0.05, 0.05, 0.052], [0.34, 0.25, 0.14], [0.10, 0.03, 0.02]]
-const CELL = 90, SIGNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], PEOPLE = [0, 1, 2, 3], LITE = ['parked', 'guest', 'waiting', 'cafe2', 'cafe4'], CROWD = ['guest', 'stand', 'fan', 'lawn', 'sat']
+/** How brightly the lit parts of a thing shine; the van's lamps are off. */
+const GLOW: Record<string, number> = { delivery: 0.02, column: WX.night ? -0.16 : -0.7, poster: WX.night ? -0.22 : -0.9, vending: WX.night ? -0.45 : -0.9, shed: WX.night ? -0.6 : -1, docks: WX.night ? -0.35 : -0.8, subway: WX.night ? -0.55 : -1 }
+const VANS = [0, 1, 2, 3].map(i => `van${i}`), CELL = 90, SIGNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], PEOPLE = [0, 1, 2, 3], LITE = ['parked', 'delivery', 'guest', 'waiting', 'cafe2', 'cafe4'], CROWD = ['guest', 'stand', 'fan', 'lawn', 'sat']
 const h = (i: number) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x) }
 
 /** A tree for the far distance: a third of the leaf cards, enlarged to cover the same area, and only the thicker wood. Parks hold thousands of trees, and most triangles of the
@@ -185,6 +188,11 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     blades: { near: ['blades'], split: 190, max: 190, caps: [2000, 0], moving: 'spin' }, blades4: { near: ['blades4'], split: 420, max: 420, caps: [500, 0], moving: 'spin' },
     lamp: { near: ['lamp'], split: 520, max: 520, caps: [5200, 0] }, signal: { near: [`signal_${chosen}`], split: 420, max: 420, caps: [1400, 0] },
     parked: { near: ['sedan', 'suv'], mid: ['sedanlo', 'suvlo'], far: ['sedanfar', 'suvfar'], split: 45, split2: 190, max: 1000, caps: [250, 9000] },
+    // things on the pavement (scripts/furniture.py)
+    delivery: { near: VANS, mid: VANS.map(v => `${v}lo`), far: VANS.map(v => `${v}far`), split: 45, split2: 190, max: 1000, caps: [60, 500] }, foodtruck: { near: ['foodtruck'], split: 700, max: 700, caps: [100, 0] },
+    hydrant: { near: ['hydrant'], split: 170, max: 170, caps: [120, 0] }, bin: { near: ['bin'], split: 170, max: 170, caps: [300, 0] }, bench: { near: ['bench'], split: 240, max: 240, caps: [900, 0] }, postbox: { near: ['postbox'], split: 240, max: 240, caps: [100, 0] },
+    subway: { near: ['subway'], far: ['subwaylo'], split: 80, max: 520, caps: [30, 160] }, column: { near: ['column'], far: ['columnlo'], split: 110, max: 700, caps: [30, 60] }, poster: { near: ['poster'], split: 420, max: 420, caps: [200, 0] }, docks: { near: ['docks'], far: ['dockslo'], split: 55, max: 420, caps: [20, 120] },
+    vending: { near: ['vending'], far: ['vendinglo'], split: 60, max: 520, caps: [60, 700] }, cart: { near: ['cart'], split: 420, max: 420, caps: [80, 0] }, shed: { near: ['shed'], far: ['shedlo'], split: 90, max: 900, caps: [80, 420] }, escape: { near: ['escape'], far: ['escapelo'], split: 60, max: 480, caps: [260, 2400] },
     chimney: { near: ['chimney'], split: 900, max: 900, caps: [9000, 0] },
     sign: { near: SIGNS.map(i => `sign${i}`), far: SIGNS.map(i => `signfar${i}`), split: 230, max: 1100, caps: [500, 1600] },
     shelter: { near: ['shelter'], split: 520, max: 520, caps: [400, 0] }, pole: { near: ['pole'], split: 520, max: 520, caps: [900, 0] }, wire: { near: ['wire'], split: 280, max: 280, caps: [1500, 0] },
@@ -201,6 +209,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
     kinds.stand = crowd([...of('stand', [0, 1, 2, 3]), ...(chosen === 'dubai' ? ['gulf0', 'gulf1', 'gulf0'] : [])], 460, 80, 1500); kinds.picnic = { near: ['picnic'], split: 260, max: 260, caps: [900, 0] }
   }
   if (DEEP) {
+    delete kinds.docks      // Helsinki's city bikes are away from November to March
     Object.assign(kinds.parked, { near: ['sedansnow', 'suvsnow'], mid: ['sedanlosnow', 'suvlosnow'] }); kinds.shelter.near = ['sheltersnow']; const w = (s: string) => PEOPLE.map(i => `walk${i}w${s}`); Object.assign(kinds.waiting, { near: w(''), far: w('lo') })
     kinds.bank = { near: [0, 1, 2].map(i => `bank${i}`), far: [0, 1, 2].map(i => `bank${i}lo`), split: 55, max: 520, caps: [350, 6000] }
   }
@@ -209,7 +218,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
   const sets = Object.entries(kinds).filter(([k]) => city.props[k]?.length).map(([k, d]) => {
     const src = city.props[k], near = d.near!.map(m => new Batch(models[m], d.caps[0], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k)), far = (d.far ?? []).map(m => new Batch(models[m], d.caps[1], d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'parked' ? 'car' : k === 'tree' ? 'treefar' : m))
     // everything static goes into the baked sun map exactly once, at full detail
-    if (!d.moving && k !== 'vent' && k !== 'wire' && k !== 'picnic' && !(WX.night && LITE.includes(k) && k !== 'parked')) for (let v = 0; v < near.length; v++) { const b = new Batch(models[LITE.includes(k) ? d.far![v] : d.near![v]], src.length / 7, false, d.foliage, cityMap.scene); for (let i = 0; i < src.length / 7; i++) if (i % near.length === v) { const o = i * 7; b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i)) } b.commit() }
+    if (!d.moving && k !== 'vent' && k !== 'wire' && k !== 'picnic' && !(WX.night && LITE.includes(k) && k !== 'parked' && k !== 'delivery')) for (let v = 0; v < near.length; v++) { const b = new Batch(models[LITE.includes(k) ? d.far![v] : d.near![v]], src.length / 7, false, d.foliage, cityMap.scene); for (let i = 0; i < src.length / 7; i++) if (i % near.length === v) { const o = i * 7; b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], h(i)) } b.commit() }
     const mid = (d.mid ?? []).map(m => new Batch(models[m], k === 'tree' ? 4000 : d.moving ? 500 : 2500, d.moving ?? false, d.foliage, undefined, scene, 1).name(k === 'tree' ? 'treefar' : '')), cells = new Map<number, number[]>()
     for (let i = 0; i < src.length / 7; i++) { const key = (Math.floor(src[i * 7] / CELL) + 64) * 128 + Math.floor(src[i * 7 + 2] / CELL) + 64; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(i) }
     const grid = [...cells.values()].map(ids => { const b = new THREE.Box3(); for (const i of ids) b.expandByPoint(new THREE.Vector3(src[i * 7], src[i * 7 + 1], src[i * 7 + 2])); b.min.subScalar(5); b.max.addScalar(12); return { ids, box: b } })
@@ -247,7 +256,7 @@ export function makeProps(scene: THREE.Scene, city: City, models: Models) {
             else if (k === 'guest' || k === 'waiting') { const w = CLOTHES[Math.floor(h(i * 7 + 2) * CLOTHES.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = k === 'waiting' ? 0.8 : 2 }
             else if (k === 'parasol' || k === 'awning') { const w = AWNINGS[Math.round((src[o + 5] - 1) / 0.004) % AWNINGS.length]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = 2 }      // the height carries the house colour
             else if (k === 'cafe2' || k === 'cafe4' || k === 'picnic') { const w = (k === 'picnic' ? BLANKETS : CHAIRS)[Math.floor(h(Math.floor(src[o] / 14) * 31 + Math.floor(src[o + 2] / 14)) * CHAIRS.length)]; c[0] = w[0]; c[1] = w[1]; c[2] = w[2]; c[3] = k === 'picnic' ? 1.5 : 2 }
-            else c[0] = c[1] = c[2] = c[3] = 1
+            else { c[0] = c[1] = c[2] = 1; c[3] = GLOW[k] ?? 1 }
             b.push(src[o], src[o + 1], src[o + 2], src[o + 3], src[o + 4], src[o + 5], src[o + 6], seed, c)
           }
         }

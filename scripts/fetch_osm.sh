@@ -244,3 +244,17 @@ Kufi notokufiarabic/NotoKufiArabic%5Bwght%5D.ttf
 Fredoka fredoka/Fredoka%5Bwdth,wght%5D.ttf
 Slab zillaslab/ZillaSlab-Bold.ttf
 F
+# where the boats go (scripts/waterways.py)
+for c in nyc:40.6962,-74.0352,40.7292,-73.9916 tokyo:35.6424,139.7255,35.6748,139.7754 paris:48.8420,2.2696,48.8748,2.3194 dubai:25.1808,55.2563,25.2136,55.2925 helsinki:60.1564,24.9128,60.1895,24.9790; do
+get "${c%%:*}/boats" <<Q
+[out:json][timeout:180][bbox:${c#*:}];
+(
+  way["route"="ferry"];
+  way["waterway"~"^(river|canal|fairway)$"];
+);
+out geom;
+Q
+sleep 6
+done
+# Blender only knows the lightest cut of a variable font, so the vans (scripts/vans.py) get heavy ones of their own
+for f in Montserrat:wght=800 WorkSans:wght=700 Fredoka:wght=700,wdth=100 NotoSansJP:wght=900 Kufi:wght=800; do n=${f%%:*}; [ -f "data/raw/font/$n-Heavy.ttf" ] || uv run --with fonttools fonttools varLib.instancer "data/raw/font/$n.ttf" $(echo "${f#*:}" | tr ',' ' ') -o "data/raw/font/$n-Heavy.ttf" -q; done

@@ -892,8 +892,21 @@ if props['parked']:       # nobody parks away from the kerb, in a lane, or on to
         c = Point(q[0], -q[2]); fx, fn = math.cos(q[3]), math.sin(q[3])
         if not len(edge.query(c, 'dwithin', 1.75)) or len(lanes_.query(c, 'dwithin', 1.95)) or any(j < i and j not in out_ and abs((d := (props['parked'][j][0]-q[0], q[2]-props['parked'][j][2]))[0]*fx+d[1]*fn) < 5.1 and abs(d[1]*fx-d[0]*fn) < 2.1 for j in ptree.query(c, 'dwithin', 5.6)): out_.add(i)
         else: kept.append(q)
-    print('parked cars', len(kept), 'in the way', len(out_)); props['parked'] = kept
-import pickle; pickle.dump(dict(B=[dict(p=r['p'], h=r['h'], mn=r['mn'], s=r['s'], c=r['c'], home=bool(r.get('home')), model=bool(r.get('model')), id=r['id'], part=r['part']) for r in B], R=R, land=land, frontages=0), open(f'{OUT}/plan.pkl', 'wb'))      # for scripts/shops.py
+    # here and there a delivery van takes the place of two cars
+    vr = random.Random(31); ptree = STRtree([Point(q[0], -q[2]) for q in kept]); taken_ = set(); props['delivery'] = []
+    for i, q in enumerate(kept):
+        if i in taken_ or vr.random() > .055: continue
+        fx, fn = math.cos(q[3]), math.sin(q[3]); two = [j for j in ptree.query(Point(q[0], -q[2]), 'dwithin', 7.4) if j != i and j not in taken_ and abs(-(kept[j][2]-q[2])*fx-(kept[j][0]-q[0])*fn) < 1]
+        if not two: continue
+        side = {}
+        for j in two: a = (kept[j][0]-q[0])*fx-(kept[j][2]-q[2])*fn; side.setdefault(a > 0, []).append((abs(a), j, a))
+        k_, (d_, j, a) = vr.choice(sorted((k, min(v)) for k, v in side.items())); taken_ |= {i, j}; props['delivery'].append((q[0]+fx*a/2, q[1], q[2]-fn*a/2, q[3], 1, 1, 1))
+    kept = [q for i, q in enumerate(kept) if i not in taken_]; print('parked cars', len(kept), 'in the way', len(out_), 'delivery vans', len(props['delivery'])); props['parked'] = kept
+import kerbside
+KIT_ = dict(nyc='hydrant bin bench postbox subway docks cart escape shed poster', tokyo='bench postbox subway docks vending poster', paris='bin bench postbox subway column poster docks', dubai='hydrant bin bench docks poster', helsinki='bin bench postbox subway column poster docks')[CITY].split()
+more, keep_ = kerbside.place(CITY, KIT_, load('shops'), P, R, B, props, lambda q: pplp.contains(Point(q)), ring_runs, None, dict(BRICK=BRICK)); props.update({k: v for k, v in more.items() if v})
+if NYC and props.get('delivery'): props['foodtruck'] = props['delivery'][::9]; props['delivery'] = [q for i, q in enumerate(props['delivery']) if i % 9]
+import pickle; pickle.dump(dict(B=[dict(p=r['p'], h=r['h'], mn=r['mn'], s=r['s'], c=r['c'], home=bool(r.get('home')), model=bool(r.get('model')), id=r['id'], part=r['part']) for r in B], R=R, keep=keep_), open(f'{OUT}/plan.pkl', 'wb'))      # for scripts/shops.py
 meta['buildings'] = [emit(S) for S in sinks.values()]; meta['ground'] = [emit(S) for S in gsinks.values()]; meta['far'] = [emit(far)]; meta['farGround'] = [emit(fl)]
 meta['props'] = {k: put(np.array(v, np.float32)) for k, v in props.items()}
 meta['traffic'] = [t for t in traffic if t.get('y')]; meta['net'] = net; meta['trains'] = trains; meta['transit'] = transit; meta['walks'] = walks; meta['mapSize'] = MAP_SIZE; meta['mapRes'] = MAP_RES

@@ -16,13 +16,16 @@ import { makeSignals, uSignal } from './signals'
 
 export type Car = { path: number, lane: number, s: number, v: number, v0: number, kind: number, len: number, col: number[], cur: Float32Array, prev: Float32Array, hw: number, hh: number, seg: number, call?: number }
 const KINDS = [{ m: 'sedan', len: 4.9, hw: 0.93, hh: 1.45 }, { m: 'suv', len: 4.9, hw: 0.98, hh: 1.76 }, { m: 'taxi', len: 4.9, hw: 0.93, hh: 1.6 }, { m: 'suvtaxi', len: 4.9, hw: 0.98, hh: 1.9 }, { m: 'bus', len: 12.4, hw: 1.3, hh: 3.3 }, { m: 'truck', len: 6.9, hw: 1.15, hh: 3.3 }, { m: 'police', len: 4.9, hw: 0.98, hh: 1.95 }, { m: 'ambulance', len: 7.0, hw: 1.18, hh: 2.9 }]
+/** Delivery vans come with the city: four companies each, from scripts/vans.py. Their kinds follow the ones above. */
+const VANS = [0, 1, 2, 3].map(i => ({ m: `van${i}`, len: 6.8, hw: 1.1, hh: 3.1 }))
 const RED = [1, 0.05, 0.03], BLUE = [0.06, 0.16, 1], WHITE = [0.85, 0.9, 1]
 const SIDE = CITY.leftHand ? -1 : 1
 
 /** Cars on the streets (src/roads.ts decides how they drive) and on the elevated roads, which have no junctions and are simply followed from end to end. */
 export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed = 5) {
   let r = seed; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647
-  const looks = (wide: boolean, kerb: boolean, bus: boolean) => { const q = rnd(), kind = kerb && q < (bus ? 0.10 : wide ? 0.03 : 0) ? 4 : q < 0.09 ? 5 : q < 0.20 ? 2 : q < 0.27 ? 3 : q < 0.62 ? 0 : 1, k = KINDS[kind]; return { kind, len: k.len, hw: k.hw, hh: k.hh, col: [...(kind === 2 || kind === 3 ? CITY.taxi : kind === 5 ? [0.6, 0.6, 0.58] : PAINTS[Math.floor(rnd() * PAINTS.length)]), 1] } }
+  const all = [...KINDS, ...VANS]
+  const looks = (wide: boolean, kerb: boolean, bus: boolean) => { const q = rnd(), kind = kerb && q < (bus ? 0.10 : wide ? 0.03 : 0) ? 4 : q < 0.05 ? 5 : q < 0.125 && models.van0 ? 8 + Math.floor(rnd() * 4) : q < 0.20 ? 2 : q < 0.27 ? 3 : q < 0.62 ? 0 : 1, k = all[kind]; return { kind, len: k.len, hw: k.hw, hh: k.hh, col: [...(kind === 2 || kind === 3 ? CITY.taxi : kind === 5 ? [0.6, 0.6, 0.58] : PAINTS[Math.floor(rnd() * PAINTS.length)]), 1] } }
   // the streets
   const roads = new Roads(city.meta.net, SIDE, seed); roads.fill(DEEP ? 1700 : 2400, l => ({ ...looks(l.w > 13, l.k === 0, l.bus), v0: (l.w > 13 ? 12.5 : 11.5) * (DEEP ? 0.8 : 1) * (0.85 + rnd() * 0.3) }))
   const street = roads.cars as unknown as (Car & Mover)[]
@@ -37,7 +40,7 @@ export function makeTraffic(scene: THREE.Scene, city: City, models: Models, seed
     }
   })
   // some police cars and ambulances among the rest, spread over the middle of town; about half of them are on a call, with their lights going
-  const help = !!models.police, kinds = help ? KINDS : KINDS.slice(0, 6); if (help) {
+  const help = !!models.police, kinds = all.map(k => models[k.m] ? k : KINDS[0]); if (help) {
     const pool = street.filter(c => c.kind < 2 && Math.hypot(c.cur[0], c.cur[2]) < 1000 && roads.segs[c.seg].len > 30), used: Car[] = []
     for (let i = 0, guard = 0; i < 18 && guard < 4000; guard++) { const c = pool[Math.floor(rnd() * pool.length)]; if (used.some(o => Math.hypot(o.cur[0] - c.cur[0], o.cur[2] - c.cur[2]) < 150) || (i % 2 === 0 && roads.segs[c.seg].n < 2)) continue; used.push(c); c.kind = i % 3 === 2 ? 7 : 6; const k = KINDS[c.kind]; c.len = k.len; c.hw = k.hw; c.hh = k.hh; c.col = [0.66, 0.67, 0.68, 1]; if (i % 2 === 0) { c.call = rnd(); c.v0 = 15 } i++ }
   }

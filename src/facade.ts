@@ -18,6 +18,14 @@ const [BRICK, STONE, GLASS, MODERN, ESB] = [0, 1, 2, 3, 4]
 /** Box-filtered window: coverage of [-w, w] under a pixel footprint f. Keeps thousands of windows alias-free. */
 const cover = (x: any, w: any, f: any) => clamp(w.sub(abs(x)).div(f).add(0.5), 0, 1).mul(min(float(1), w.mul(2).div(f)))
 
+/** Somebody comes home, somebody goes to bed: each window draws a new lot every 25 minutes or so, each at its own moment. With thousands in view, one changes every second or two. */
+const awake = (h: any, period: number) => fract(h.x.add(floor(uTime.div(period).add(fract(h.x.mul(57.3).add(h.y.mul(31.7))))).mul(0.618034)))
+/** The light of a television: held for a scene, cut to the next, never quite still. x brightness, y how warm the picture is. */
+const telly = (seed: any) => {
+  const t = uTime.add(seed.mul(700)), cut = floor(t.mul(0.31)).add(floor(t.mul(0.83).add(seed.mul(9)))).add(floor(t.mul(0.117))), a = hash22(vec2(cut, seed.mul(311)))
+  return vec2(a.x.mul(a.x).mul(1.25).add(0.22).mul(hash12(vec2(floor(t.mul(9)), seed.mul(97))).mul(0.16).add(0.92)), a.y)
+}
+
 export function buildingMaterial(far = false) {
   const m = new THREE.MeshBasicNodeMaterial({ fog: false })
   const N = varying(attribute('nor', 'vec4').xyz), W = varying(attribute('wuv', 'vec4')), Bv = varying(attribute('bld', 'vec4').mul(255)), C = varying(attribute('col', 'vec4'))
@@ -130,10 +138,10 @@ export function buildingMaterial(far = false) {
         const refl = reflectCity(P.add(n.mul(1.5)), R, ign(), float(far ? 0 : 0.5)).toVar()
         const glint = sunColor.mul(sunIn).mul(ggx(gn, V, sunDir, float(0.09), f0)).mul(dot(gn, sunDir).max(0)).min(vec3(60, 38, 18))
         // rooms behind the glass, by interior mapping
-        const room = vec3(0.02).toVar(), office = hash12(vec2(cell.y.mul(1.31), seed.add(3))), lit = step(select(shop, 0.14, select(G, mix(WX.office[0], WX.office[1], office.mul(office)), WX.home)), h.x), tv = step(0.93, h2.x).mul(select(G.or(shop), 0, 1))
+        const room = vec3(0.02).toVar(), office = hash12(vec2(cell.y.mul(1.31), seed.add(3))), lit = step(select(shop, 0.14, select(G, mix(WX.office[0], WX.office[1], office.mul(office)), WX.home)), select(shop, h.x, select(G, awake(h, 3100), awake(h, 1500)))), tv = step(0.90, h2.x).mul(select(G.or(shop), 0, 1))
         // whole office floors work late under neutral light; homes are warm, and here and there a television flickers
-        const warm = mix(mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.80, 0.58), select(G, office.mul(0.5).add(0.6), h2.x)), vec3(0.34, 0.55, 1.0).mul(vnoise(vec2(uTime.mul(5), h.y.mul(90))).mul(0.8).add(0.5)), tv).mul(vec3(...LAMP)).toVar()
-        const power = select(shop, h.y.mul(1.2).add(1.9), select(G, h.y.mul(0.5).add(0.9), mix(0.45, 2.3, h.y.mul(h.y)))), blind = select(shop, 0, step(0.35, h2.y).mul(h2.x.mul(0.75)))
+        const show = telly(h2.y), warm = mix(mix(vec3(1.0, 0.54, 0.22), vec3(1.0, 0.80, 0.58), select(G, office.mul(0.5).add(0.6), h2.x)).mul(vec3(...LAMP)), mix(vec3(0.30, 0.52, 1.0), vec3(0.72, 0.62, 0.78), show.y).mul(show.x), tv).toVar()
+        const power = select(shop, h.y.mul(1.2).add(1.9), select(G, h.y.mul(0.5).add(0.9), mix(mix(0.45, 2.3, h.y.mul(h.y)), 1.25, tv))), blind = select(shop, 0, step(0.35, h2.y).mul(h2.x.mul(0.75)))
         If(shop.and(dist.lessThan(far ? 0 : 420)), () => {      // shops share the pictures of scripts/rooms.py
           const wide = hw.x.div(3), tall = hw.y.div(1.65); room.assign(roomAt(vec2(q.x.div(wide), q.y.div(tall)).clamp(vec2(-2.99, -1.64), vec2(2.99, 1.64)), vt.negate().div(vec2(wide, tall)), floor(h2.x.mul(ROOMS * 2 - 0.01)), select(h2.y.greaterThan(0.5), 1, -1), px.div(wide)).mul(GAIN).mul(vec3(...LAMP)).mul(lit.mul(0.95).add(0.05)))
         }).ElseIf(px.lessThan(0.22).and(dist.lessThan(far ? 0 : 420)), () => {
@@ -164,7 +172,7 @@ export function buildingMaterial(far = false) {
           const f = float(i).add(j).div(N), s = f.mul(f).mul(sEnd).toVar(), ds = f.mul(2 / N).mul(sEnd), w = W.xy.add(vt.mul(s)).add(vec2(0, s.mul(0.28))).toVar()      // beams sink a little: rooms are lit from the ceiling
           const sh = w.y.lessThan(4.9).and(low).toVar(), gx = w.x.div(select(sh, sb, bw)), gy = w.y.sub(y0).div(fh), c = vec2(floor(gx).add(select(sh, 400, 0)), select(sh, -3, floor(gy))).toVar()
           const size = vec2(select(sh, sb, bw), select(sh, 4.9, fh)).toVar(), q = vec2(fract(gx).sub(0.5).mul(size.x), select(sh, w.y.sub(1.95), fract(gy).sub(0.5).mul(fh))), half = select(sh, vec2(sb.mul(0.5).sub(0.28), 1.45), min(vec2(select(G, bw.mul(0.5), hw.x), select(G, fh.mul(0.5), hw.y)), size.mul(0.5)))
-          const hh = hash22(c.add(seed)).toVar(), of = hash12(vec2(c.y.mul(1.31), seed.add(3))), on = step(select(sh, 0.14, select(G, mix(WX.office[0], WX.office[1], of.mul(of)), WX.home)), hh.x).mul(select(sh, 1.6, select(G, 0.2, hh.y.mul(hh.y).mul(1.3).add(0.3))))
+          const hh = hash22(c.add(seed)).toVar(), of = hash12(vec2(c.y.mul(1.31), seed.add(3))), on = step(select(sh, 0.14, select(G, mix(WX.office[0], WX.office[1], of.mul(of)), WX.home)), select(sh, hh.x, select(G, awake(hh, 3100), awake(hh, 1500)))).mul(select(sh, 1.6, select(G, 0.2, hh.y.mul(hh.y).mul(1.3).add(0.3))))
           const soft = s.mul(0.30).add(0.10), m = smoothstep(half.x.add(soft), half.x.sub(soft).max(0), abs(q.x)).mul(smoothstep(half.y.add(soft), half.y.sub(soft).max(0), abs(q.y))), inside = step(0, w.x).mul(step(w.x, tot)).mul(step(w.y, top))
           glow.addAssign(mix(vec3(1.0, 0.55, 0.23), vec3(1.0, 0.80, 0.58), select(G, 0.8, hh.y.mul(0.6))).mul(vec3(...LAMP)).mul(on).mul(m).mul(inside).mul(exp(s.mul(-0.55))).mul(ds))
         })

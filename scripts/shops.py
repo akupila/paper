@@ -75,7 +75,7 @@ for i, r in enumerate(solid):
         d = (b-a)/L; n = np.array([d[1], -d[0]]); m = (a+b)/2+n*1.6
         if max(abs(m)) > FAR: continue
         edges.append((a, d, L, n, i, near_road.contains(Point(m))))
-et = STRtree([LineString([e[0], e[0]+e[1]*e[2]]) for e in edges]); taken = {}; out = []; blockers = {}
+et = STRtree([LineString([e[0], e[0]+e[1]*e[2]]) for e in edges]); taken = {j: [(s-r, s+r) for x, n, r in plan['keep'] if math.dist((x, n), (e[0]+e[1]*(s := float((np.array((x, n))-e[0])@e[1])))) < .9 and -r < s < e[2]+r] for j, e in enumerate(edges)} if plan['keep'] else {}; out = []; blockers = {}
 P = lambda g: ((g['lon']-LON0)*KX, (g['lat']-LAT0)*KY); seen = set(); L = []
 for e in json.load(open(f'data/raw/{CITY}/shops.json'))['elements']:
     t = e.get('tags', {}); g = e if 'lat' in e else e.get('center')
