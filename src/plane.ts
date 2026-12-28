@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { T } from './tsl'
-import { uTime } from './env'
+import { uTime, sunDir } from './env'
 import { shade, viewDir } from './shading'
 import { planeMap, planeSelf, citySun1 } from './shadows'
 import { motes } from './particles'
@@ -54,7 +54,7 @@ export function makePlane() {
     const e1 = s.sub(0.60), e2 = s.sub(0.33).sub(t.mul(0.10)), crease = (e: any) => smoothstep(0.012, 0, abs(e)), edge = (e: any) => smoothstep(0.02, 0, e).mul(smoothstep(-0.006, 0, e))
     const layers = float(1).add(select(e1.lessThan(0), 1, 0)).add(select(e2.lessThan(0), 1, 0)).add(select(t.lessThan(0.30), 1, 0)).add(select(wing, 0, 1)).toVar()
     // fibres finer than a pixel would sparkle, so they give way to coarser ones as the plane gets smaller on screen
-    const fine = smoothstep(0.42, 0.12, T.max(fwidth(mm.x), fwidth(mm.y))).toVar(), fib = mix(vnoise(mm.mul(vec2(0.16, 0.30))).mul(0.4).add(0.3), vnoise(mm.mul(vec2(1.1, 3.1))).mul(0.5).add(vnoise(mm.mul(vec2(4.7, 2.2)).add(9)).mul(0.5)), fine).toVar(), wav = vec2(vnoise(mm.mul(0.045)), vnoise(mm.mul(0.045).add(40))).sub(0.5)
+    const fine = smoothstep(0.42, 0.12, T.max(fwidth(mm.x), fwidth(mm.y))).toVar(), fib = mix(vnoise(mm.mul(vec2(0.16, 0.30))).mul(0.4).add(0.3), vnoise(mm.mul(vec2(1.1, 3.1))).mul(0.5).add(vnoise(mm.mul(vec2(4.7, 2.2)).add(9)).mul(0.5)), fine).toVar(), wav = vec2(vnoise(mm.mul(0.045)), vnoise(mm.mul(0.045).add(40))).sub(0.5).mul(mix(0.12, 1, smoothstep(0.08, 0.45, abs(dot(ng, sunDir)))))      // light that skims the sheet would turn every wave into a blotch
     const n = normalize(smoothN.add(vec3(wav.x.mul(0.30), wav.y.mul(0.16), wav.x.mul(-0.22))).add(vec3(fib.sub(0.5).mul(0.16), 0, vnoise(mm.mul(2.3)).sub(0.5).mul(0.16).mul(fine))).add(V.mul(-0.10).mul(edge(e1).add(edge(e2)))))
     const fw = fwidth(mm.y).add(0.001), rule = smoothstep(fw.add(0.22), 0.1, abs(fract(mm.y.div(7.1)).sub(0.5)).mul(7.1)).mul(clamp(float(0.3).div(fw), 0, 1)).mul(select(wing, 1, 0))
     const paper = vec3(0.60, 0.585, 0.55).mul(fib.mul(0.13).add(0.90)).toVar()
