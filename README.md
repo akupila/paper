@@ -119,4 +119,12 @@ Needs iOS 26 or later; Chrome and Safari use the same engine there. `src/touch.t
 
 Close other tabs running the game while measuring. Apple GPUs lower their clock under light load, so compare milliseconds from `load.mjs`, not from the others.
 
-Map data (c) OpenStreetMap contributors, ODbL. People on summer evenings from the [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatar library, MIT (`public/licences/rocketbox.txt`).
+## License
+
+The code is under the [MIT License](LICENSE). What it builds on keeps its own terms:
+
+- Map data: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. This includes the city data made from it.
+- People on summer evenings: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatar library, MIT (`public/licences/rocketbox.txt`).
+- Textures: [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), CC0.
+- Fonts used for lettering: from Google Fonts, SIL Open Font License.
+- Names of shops and companies belong to their owners; they are there because they are on the map.
